@@ -120,11 +120,11 @@ export default function RentalDetailsModal({
             </div>
             <div className="flex justify-between py-2">
               <span className="text-slate-500">State &amp; Municipal Tax (8%):</span>
-              <span className="font-medium text-slate-700">{formatCurrency(rental.tax || 156)}</span>
+              <span className="font-medium text-slate-700">{formatCurrency(rental.tax ?? 0)}</span>
             </div>
             <div className="flex justify-between py-2">
               <span className="text-slate-500">Corporate Promotional Discount:</span>
-              <span className="font-bold text-emerald-600">-{formatCurrency(rental.discount || 50)}</span>
+              <span className="font-bold text-emerald-600">-{formatCurrency(rental.discount ?? 0)}</span>
             </div>
             <div className="flex justify-between py-3 text-sm font-black bg-blue-50/60 px-3 rounded-lg mt-2">
               <span className="text-[#071D49]">Total Amount Billed:</span>
@@ -207,7 +207,7 @@ export default function RentalDetailsModal({
               </button>
             )}
 
-            {rental.status === 'Active' && onProcessReturn && (
+            {['Active', 'Renewed'].includes(rental.status) && onProcessReturn && (
               <button
                 onClick={() => onProcessReturn(rental)}
                 className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-all shadow-sm cursor-pointer"

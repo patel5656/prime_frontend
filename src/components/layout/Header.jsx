@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Bell, Menu, User, ChevronDown, CheckCircle2, Shield, Save, Users, Sparkles } from 'lucide-react';
 import NotificationDropdown from '../common/NotificationDropdown';
 import ProfileDropdown from '../common/ProfileDropdown';
 import RoleSwitcherModal from '../common/RoleSwitcherModal';
 import { useRole } from '../../context/RoleContext';
+import { notificationsApi } from '../../api/notificationsApi';
 import Modal from '../common/Modal';
 
 export default function Header({
@@ -16,6 +17,37 @@ export default function Header({
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [liveAlerts, setLiveAlerts] = useState([]);
+  const [alertsLoading, setAlertsLoading] = useState(false);
+
+  const loadLiveAlerts = useCallback(async (sync = false) => {
+    try {
+      setAlertsLoading(true);
+      const data = await notificationsApi.getAlerts({ unresolved: true, sync });
+      setLiveAlerts(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Failed to fetch live notifications:', err);
+    } finally {
+      setAlertsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLiveAlerts(true);
+    const onUpdated = () => loadLiveAlerts(false);
+    window.addEventListener('primeroute_alerts_updated', onUpdated);
+    return () => window.removeEventListener('primeroute_alerts_updated', onUpdated);
+  }, [loadLiveAlerts]);
+
+  const handleResolveHeaderAlert = async (alertItem) => {
+    try {
+      await notificationsApi.toggleAlertStatus(alertItem.rawId || alertItem.id, true);
+      setLiveAlerts((prev) => prev.filter((a) => a.id !== alertItem.id));
+      window.dispatchEvent(new Event('primeroute_alerts_updated'));
+    } catch (err) {
+      console.error('Failed to resolve alert:', err);
+    }
+  };
   const [adminProfile, setAdminProfile] = useState(() => ({
     name: activeRole?.fullName || 'Marcus Brody',
     email: activeRole?.email || 'marcus.brody@primeroute.io',
@@ -77,23 +109,30 @@ export default function Header({
           <div className="relative">
             <button
               onClick={() => {
-                setShowNotifications(!showNotifications);
+                const next = !showNotifications;
+                setShowNotifications(next);
                 setShowProfile(false);
+                if (next) loadLiveAlerts(true);
               }}
-              className="p-2 sm:p-2.5 text-slate-600 hover:text-[#075EE8] hover:bg-blue-50/80 rounded-xl transition-all active:scale-95 duration-150 relative group"
+              className="p-2 sm:p-2.5 text-slate-600 hover:text-[#075EE8] hover:bg-blue-50/80 rounded-xl transition-all active:scale-95 duration-150 relative group cursor-pointer"
               aria-label="View notifications"
             >
               <Bell className="w-5 h-5 group-hover:rotate-12 transition-transform duration-200" />
-              <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-60" />
-                <span className="relative">3</span>
-              </span>
+              {liveAlerts.length > 0 && (
+                <span className="absolute top-1.5 right-1.5 min-w-4 h-4 px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-60" />
+                  <span className="relative">{liveAlerts.length}</span>
+                </span>
+              )}
             </button>
 
             <NotificationDropdown
               isOpen={showNotifications}
               onClose={() => setShowNotifications(false)}
               onNavigate={onNavigate}
+              alerts={liveAlerts}
+              isLoading={alertsLoading}
+              onMarkResolved={handleResolveHeaderAlert}
             />
           </div>
 

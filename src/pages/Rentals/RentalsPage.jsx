@@ -54,7 +54,7 @@ const STATUS_TABS = [
 ];
 
 export default function RentalsPage() {
-  const { rentals, setRentals, vehicles, saveRental, updateRental, deleteRental } = useFleet();
+  const { rentals, setRentals, vehicles, saveRental, updateRental, deleteRental, refreshVehicles } = useFleet();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'calendar'
@@ -114,7 +114,11 @@ export default function RentalsPage() {
         prev.map((r) => (r.id === rentalData.id ? { ...r, ...rentalData } : r))
       );
       try {
-        await rentalsApi.updateRental(rentalData.id, rentalData);
+        const saved = await rentalsApi.updateRental(rentalData.id, rentalData);
+        if (saved) {
+          setRentals((prev) => prev.map((r) => (r.id === rentalData.id ? { ...r, ...saved } : r)));
+        }
+        await refreshVehicles?.();
       } catch (err) {
         console.error('Failed to update rental in database:', err);
       }
@@ -124,6 +128,7 @@ export default function RentalsPage() {
         const saved = await rentalsApi.createRental(rentalData);
         const toAdd = saved || rentalData;
         setRentals((prev) => [toAdd, ...prev.filter((r) => r.id !== toAdd.id)]);
+        await refreshVehicles?.();
       } catch (err) {
         console.error('Failed to create rental in database:', err);
         setRentals((prev) => [rentalData, ...prev]);
@@ -141,6 +146,7 @@ export default function RentalsPage() {
       setRentals((prev) => prev.filter((r) => r.id !== targetId));
       try {
         await rentalsApi.deleteRental(targetId);
+        await refreshVehicles?.();
       } catch (err) {
         console.error('Failed to delete rental from database:', err);
       }
@@ -151,8 +157,8 @@ export default function RentalsPage() {
   };
 
   // E-Signature flow helper: Send for signature
-  const handleSendForSignature = (rental) => {
-    updateRental(rental.id, {
+  const handleSendForSignature = async (rental) => {
+    await updateRental(rental.id, {
       ...rental,
       status: 'Awaiting Signature',
       agreementStatus: 'Awaiting Signature'
@@ -445,14 +451,19 @@ export default function RentalsPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {paginatedRentals.map((rental) => {
-                    const isSigned =
-                      rental.agreementStatus === 'Signed' ||
-                      ['Active', 'Renewed', 'Completed'].includes(rental.status);
-
-                    const isDraft = rental.status === 'Draft' || rental.agreementStatus === 'Draft';
                     const isAwaitingSign =
-                      rental.status === 'Awaiting Signature' ||
-                      rental.agreementStatus === 'Awaiting Signature';
+                      rental.agreementStatus === 'Awaiting Signature' ||
+                      rental.status === 'Awaiting Signature';
+
+                    const isDraft =
+                      !isAwaitingSign &&
+                      (rental.agreementStatus === 'Draft' || rental.status === 'Draft');
+
+                    const isSigned =
+                      !isAwaitingSign &&
+                      !isDraft &&
+                      (rental.agreementStatus === 'Signed' ||
+                        ['Active', 'Renewed', 'Completed'].includes(rental.status));
 
                     return (
                       <tr
@@ -549,8 +560,8 @@ export default function RentalsPage() {
                         {/* Actions */}
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {/* Vehicle Return Action for Active Rentals */}
-                            {rental.status === 'Active' && (
+                            {/* Vehicle Return Action for Active or Renewed Rentals */}
+                            {['Active', 'Renewed'].includes(rental.status) && (
                               <button
                                 onClick={() => setReturningRental(rental)}
                                 title="Vehicle Return & Check-in"
@@ -648,6 +659,10 @@ export default function RentalsPage() {
         rental={amendingRental}
         onSaved={(updated) => {
           setAmendingRental(null);
+          if (updated?.id) {
+            setNotification(`✓ Contract ${updated.id} extended & amended in MySQL.`);
+            setTimeout(() => setNotification(''), 4000);
+          }
         }}
       />
 
@@ -691,6 +706,12 @@ export default function RentalsPage() {
         isOpen={!!returningRental}
         onClose={() => setReturningRental(null)}
         rental={returningRental}
+        onReturnCompleted={(updated) => {
+          if (updated?.id) {
+            setNotification(`✓ Vehicle return & settlement saved for contract ${updated.id}.`);
+            setTimeout(() => setNotification(''), 4000);
+          }
+        }}
       />
 
       {/* View Return Audit Modal */}
@@ -708,6 +729,10 @@ export default function RentalsPage() {
         rental={signingRental}
         onAgreementSigned={(updated) => {
           setSigningRental(updated);
+          if (updated?.id) {
+            setNotification(`✓ Dual e-signatures recorded and contract ${updated.id} activated.`);
+            setTimeout(() => setNotification(''), 4000);
+          }
         }}
       />
 

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { useFleet } from '../../context/FleetContext';
+import { settingsApi } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
 const ISSUING_AUTHORITIES = [
@@ -41,7 +42,7 @@ const VIOLATION_TYPES = [
   'Commercial Weight / Inspection Infraction'
 ];
 
-const WORKFLOW_STATUSES = [
+const DEFAULT_WORKFLOW_STATUSES = [
   'Unassigned',
   'Under Review',
   'Assigned',
@@ -54,10 +55,33 @@ export default function TicketModal({
   isOpen,
   onClose,
   onSave,
-  ticket = null
+  ticket = null,
+  ticketStatuses = []
 }) {
   const { vehicles = [], drivers = [], rentals = [] } = useFleet();
   const isEditing = !!ticket;
+  const [liveStatuses, setLiveStatuses] = useState(ticketStatuses);
+
+  useEffect(() => {
+    if (Array.isArray(ticketStatuses) && ticketStatuses.length > 0) {
+      setLiveStatuses(ticketStatuses);
+    }
+  }, [ticketStatuses]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let isMounted = true;
+    settingsApi.getStatusesAndCategories()
+      .then((res) => {
+        if (isMounted && Array.isArray(res?.ticketStatuses) && res.ticketStatuses.length > 0) {
+          setLiveStatuses(res.ticketStatuses);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen]);
 
   const [formData, setFormData] = useState({
     vehicle: '',
@@ -166,9 +190,9 @@ export default function TicketModal({
     });
   }, [formData.vehicle, formData.incurredDate, rentals]);
 
-  // When vehicle or incurredDate changes, automatically update driver & contract unless manually overridden
+  // When vehicle or incurredDate changes on a new ticket, automatically update driver & contract unless manually overridden
   useEffect(() => {
-    if (!formData.isManualDriverOverride && isOpen) {
+    if (!isEditing && !formData.isManualDriverOverride && isOpen) {
       if (matchedRental) {
         const autoDriver = matchedRental.driver || matchedRental.customer || 'Assigned Driver';
         const autoContract = matchedRental.id || matchedRental.contractId || 'RNT-2024-089';
@@ -188,7 +212,7 @@ export default function TicketModal({
         }));
       }
     }
-  }, [matchedRental, formData.isManualDriverOverride, isOpen]);
+  }, [matchedRental, formData.isManualDriverOverride, isOpen, isEditing]);
 
   // Keep driverCharge in sync with amount + adminFee
   const handleAmountChange = (newAmt) => {
@@ -264,6 +288,13 @@ export default function TicketModal({
       setIsSubmitting(false);
     }
   };
+
+  const baseTicketStatuses = liveStatuses.length > 0
+    ? liveStatuses.map((s) => s.name).filter(Boolean)
+    : DEFAULT_WORKFLOW_STATUSES;
+  const workflowStatusOptions = formData.status && !baseTicketStatuses.some((s) => s.toLowerCase() === String(formData.status).toLowerCase())
+    ? [...baseTicketStatuses, formData.status]
+    : baseTicketStatuses;
 
   return (
     <Modal
@@ -566,7 +597,7 @@ export default function TicketModal({
               }}
               className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#075EE8]/20 focus:border-[#075EE8] font-bold text-[#0A1E42]"
             >
-              {WORKFLOW_STATUSES.map((st) => (
+              {workflowStatusOptions.map((st) => (
                 <option key={st} value={st}>
                   {st}
                 </option>

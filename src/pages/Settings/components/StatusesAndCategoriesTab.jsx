@@ -103,6 +103,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updatedList = await settingsApi.addVehicleStatus(newEntry);
       if (Array.isArray(updatedList)) setVehicleStatuses(updatedList);
+      window.dispatchEvent(new Event('statuses_updated'));
       setIsVehicleModalOpen(false);
       setNewVehicleStatus({ name: '', color: 'blue', description: '', canRent: false, canIntake: true });
       showToast(`Vehicle status "${newEntry.name}" saved to database successfully.`);
@@ -131,6 +132,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updatedList = await settingsApi.updateVehicleStatus(editingItem.data.id, editingItem.data);
       if (Array.isArray(updatedList)) setVehicleStatuses(updatedList);
+      window.dispatchEvent(new Event('statuses_updated'));
       setEditingItem(null);
       showToast(`Vehicle status updated in database successfully.`);
 
@@ -156,6 +158,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updated = await settingsApi.deleteVehicleStatus(id);
       if (Array.isArray(updated)) setVehicleStatuses(updated);
+      window.dispatchEvent(new Event('statuses_updated'));
       showToast(`Vehicle status "${name}" deleted from database.`);
 
       auditApi.appendAuditLog({
@@ -192,6 +195,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updatedList = await settingsApi.addExpenseCategory(newEntry);
       if (Array.isArray(updatedList)) setExpenseCategories(updatedList);
+      window.dispatchEvent(new Event('statuses_updated'));
       setIsExpenseModalOpen(false);
       setNewExpenseCategory({ code: '', name: '', taxDeductible: true, requiresApproval: true });
       showToast(`Expense category "${newEntry.name}" saved to database successfully.`);
@@ -219,6 +223,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updatedList = await settingsApi.updateExpenseCategory(editingItem.data.id, editingItem.data);
       if (Array.isArray(updatedList)) setExpenseCategories(updatedList);
+      window.dispatchEvent(new Event('statuses_updated'));
       setEditingItem(null);
       showToast(`Expense category updated in database successfully.`);
 
@@ -244,6 +249,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updated = await settingsApi.deleteExpenseCategory(id);
       if (Array.isArray(updated)) setExpenseCategories(updated);
+      window.dispatchEvent(new Event('statuses_updated'));
       showToast(`Expense category "${name}" deleted from database.`);
 
       auditApi.appendAuditLog({
@@ -278,6 +284,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updatedList = await settingsApi.addTicketStatus(newEntry);
       if (Array.isArray(updatedList)) setTicketStatuses(updatedList);
+      window.dispatchEvent(new Event('statuses_updated'));
       setIsTicketModalOpen(false);
       setNewTicketStatus({ name: '', stage: 'Review', chargeable: false, description: '' });
       showToast(`Ticket review status "${newEntry.name}" saved to database successfully.`);
@@ -305,6 +312,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updatedList = await settingsApi.updateTicketStatus(editingItem.data.id, editingItem.data);
       if (Array.isArray(updatedList)) setTicketStatuses(updatedList);
+      window.dispatchEvent(new Event('statuses_updated'));
       setEditingItem(null);
       showToast(`Ticket status updated in database successfully.`);
 
@@ -330,6 +338,7 @@ export default function StatusesAndCategoriesTab() {
     try {
       const updated = await settingsApi.deleteTicketStatus(id);
       if (Array.isArray(updated)) setTicketStatuses(updated);
+      window.dispatchEvent(new Event('statuses_updated'));
       showToast(`Ticket status "${name}" deleted from database.`);
 
       auditApi.appendAuditLog({

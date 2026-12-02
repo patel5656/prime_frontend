@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Car,
   Plus,
@@ -29,18 +29,17 @@ import VehicleDetailsModal from './VehicleDetailsModal';
 import ArchiveVehicleModal from './ArchiveVehicleModal';
 import { useFleet } from '../../context/FleetContext';
 import Can from '../../auth/Can';
-import { vehiclesApi, auditApi } from '../../api';
+import { vehiclesApi, driversApi, settingsApi, auditApi } from '../../api';
 import { exportToCsv } from '../../utils/exportCsv';
 import { formatCurrency, getCurrencySymbol } from '../../utils/formatters';
 
-const CONTROLLED_STATUSES = [
-  'All',
+const DEFAULT_FALLBACK_STATUSES = [
   'Available',
   'Reserved',
   'Rented',
   'Maintenance',
   'Unavailable',
-  'Sold/Retired',
+  'Sold / Retired',
 ];
 
 const VEHICLE_TYPES = [
@@ -53,7 +52,51 @@ const VEHICLE_TYPES = [
 ];
 
 export default function VehiclesPage() {
-  const { vehicles, setVehicles } = useFleet();
+  const { vehicles, setVehicles, setDrivers } = useFleet();
+  const [dbVehicleStatuses, setDbVehicleStatuses] = useState([]);
+
+  // Load controlled vehicle statuses live from MySQL settings
+  useEffect(() => {
+    let isMounted = true;
+    const loadStatuses = async () => {
+      try {
+        const res = await settingsApi.getStatusesAndCategories();
+        if (isMounted && Array.isArray(res?.vehicleStatuses) && res.vehicleStatuses.length > 0) {
+          setDbVehicleStatuses(res.vehicleStatuses);
+        }
+      } catch (err) {
+        console.warn('Could not load vehicle statuses from DB:', err.message);
+      }
+    };
+    loadStatuses();
+    window.addEventListener('statuses_updated', loadStatuses);
+    window.addEventListener('focus', loadStatuses);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('statuses_updated', loadStatuses);
+      window.removeEventListener('focus', loadStatuses);
+    };
+  }, []);
+
+  const controlledStatuses = useMemo(() => {
+    const names = dbVehicleStatuses.length > 0
+      ? dbVehicleStatuses.map((s) => s.name).filter(Boolean)
+      : DEFAULT_FALLBACK_STATUSES;
+    const extraFromVehicles = vehicles
+      .map((v) => v.status)
+      .filter((st) => st && !names.some((n) => n.toLowerCase() === st.toLowerCase()));
+    return ['All', ...Array.from(new Set([...names, ...extraFromVehicles]))];
+  }, [dbVehicleStatuses, vehicles]);
+
+  const statusColorMap = useMemo(() => {
+    const map = new Map();
+    dbVehicleStatuses.forEach((s) => {
+      if (s?.name && s?.color) {
+        map.set(s.name.toLowerCase().trim(), s.color);
+      }
+    });
+    return map;
+  }, [dbVehicleStatuses]);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,10 +123,14 @@ export default function VehiclesPage() {
   const stats = useMemo(() => {
     return {
       total: vehicles.length,
-      available: vehicles.filter((v) => v.status === 'Available').length,
-      rented: vehicles.filter((v) => v.status === 'Rented').length,
-      maintenance: vehicles.filter((v) => v.status === 'Maintenance').length,
-      retired: vehicles.filter((v) => v.status === 'Sold/Retired').length,
+      available: vehicles.filter((v) => v.coreStatus === 'available' || v.status === 'Available').length,
+      rented: vehicles.filter((v) => v.coreStatus === 'rented' || v.status === 'Rented').length,
+      maintenance: vehicles.filter((v) => v.coreStatus === 'maintenance' || v.status === 'Maintenance').length,
+      retired: vehicles.filter(
+        (v) =>
+          v.coreStatus === 'sold_retired' ||
+          ['sold/retired', 'sold / retired'].includes(String(v.status || '').toLowerCase())
+      ).length,
     };
   }, [vehicles]);
 
@@ -199,42 +246,62 @@ export default function VehiclesPage() {
     };
 
     if (editingVehicle) {
-      setVehicles((prev) =>
-        prev.map((v) => (v.id === finalVehicle.id ? finalVehicle : v))
-      );
+      const targetId = editingVehicle.dbId || editingVehicle.id;
       try {
-        await vehiclesApi.updateVehicle(finalVehicle.id, finalVehicle);
+        const savedVehicle = await vehiclesApi.updateVehicle(targetId, finalVehicle);
+        const mergedVehicle = savedVehicle || { ...editingVehicle, ...finalVehicle };
+        setVehicles((prev) =>
+          prev.map((v) =>
+            v.id === editingVehicle.id || (editingVehicle.dbId && v.dbId === editingVehicle.dbId)
+              ? mergedVehicle
+              : v
+          )
+        );
+        if (viewingVehicle && (viewingVehicle.id === editingVehicle.id || (editingVehicle.dbId && viewingVehicle.dbId === editingVehicle.dbId))) {
+          setViewingVehicle(mergedVehicle);
+        }
+        driversApi.getDrivers()
+          .then((dList) => { if (Array.isArray(dList)) setDrivers(dList); })
+          .catch(() => {});
+        auditApi.appendAuditLog({
+          action: 'Vehicle Updated',
+          module: 'Vehicles',
+          record: `${mergedVehicle.name} (${mergedVehicle.id})`,
+          details: `Vehicle ${mergedVehicle.id} (${mergedVehicle.name}) updated.`
+        });
+        setToastMessage(`✓ Vehicle ${mergedVehicle.id} (${mergedVehicle.name}) updated successfully.`);
       } catch (err) {
         console.error('Failed to update vehicle in database:', err);
+        setToastMessage({ type: 'error', text: err.message || 'Failed to update vehicle in database.' });
+        setTimeout(() => setToastMessage(null), 5000);
+        throw err;
       }
-      auditApi.appendAuditLog({
-        action: 'Vehicle Updated',
-        module: 'Vehicles',
-        record: `${finalVehicle.name} (${finalVehicle.id})`,
-        details: `Vehicle ${finalVehicle.id} (${finalVehicle.name}) updated.`
-      });
-      setToastMessage(`✓ Vehicle ${finalVehicle.id} (${finalVehicle.name}) updated successfully.`);
     } else {
       try {
         const saved = await vehiclesApi.createVehicle(finalVehicle);
         const vehicleToAdd = saved || finalVehicle;
         setVehicles((prev) => [vehicleToAdd, ...prev.filter((v) => v.id !== vehicleToAdd.id && v.plate !== vehicleToAdd.plate)]);
+        driversApi.getDrivers()
+          .then((dList) => { if (Array.isArray(dList)) setDrivers(dList); })
+          .catch(() => {});
+        auditApi.appendAuditLog({
+          action: 'Vehicle Created',
+          module: 'Vehicles',
+          record: `${vehicleToAdd.name} (${vehicleToAdd.id})`,
+          details: `New vehicle ${vehicleToAdd.id} (${vehicleToAdd.name}) added to fleet.`
+        });
+        setToastMessage(`✓ New vehicle ${vehicleToAdd.id} (${vehicleToAdd.name}) successfully added to fleet!`);
+        // Reset filters and navigate to page 1 so user immediately sees newly added vehicle
+        setSearchQuery('');
+        setStatusFilter('All');
+        setTypeFilter('All');
+        setCurrentPage(1);
       } catch (err) {
         console.error('Failed to save vehicle to database:', err);
-        setVehicles((prev) => [finalVehicle, ...prev]);
+        setToastMessage({ type: 'error', text: err.message || 'Failed to save vehicle to database.' });
+        setTimeout(() => setToastMessage(null), 5000);
+        throw err;
       }
-      auditApi.appendAuditLog({
-        action: 'Vehicle Created',
-        module: 'Vehicles',
-        record: `${finalVehicle.name} (${finalVehicle.id})`,
-        details: `New vehicle ${finalVehicle.id} (${finalVehicle.name}) added to fleet.`
-      });
-      setToastMessage(`✓ New vehicle ${finalVehicle.id} (${finalVehicle.name}) successfully added to fleet!`);
-      // Reset filters and navigate to page 1 so user immediately sees newly added vehicle
-      setSearchQuery('');
-      setStatusFilter('All');
-      setTypeFilter('All');
-      setCurrentPage(1);
     }
     setEditingVehicle(null);
     setIsAddModalOpen(false);
@@ -398,17 +465,31 @@ export default function VehiclesPage() {
         </div>
       </div>
 
-      
+
       {/* Ephemeral Feedback Toast */}
       {toastMessage && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-xs font-bold text-emerald-800 animate-slide-down shadow-xs no-print">
+        <div
+          className={`p-3.5 rounded-xl flex items-center justify-between gap-3 text-xs font-bold animate-slide-down shadow-xs no-print border ${
+            toastMessage?.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{toastMessage}</span>
+            <CheckCircle2
+              className={`w-4 h-4 shrink-0 ${
+                toastMessage?.type === 'error' ? 'text-rose-600' : 'text-emerald-600'
+              }`}
+            />
+            <span>{typeof toastMessage === 'string' ? toastMessage : toastMessage.text}</span>
           </div>
           <button
             onClick={() => setToastMessage(null)}
-            className="text-emerald-700 hover:text-emerald-900 text-xs font-bold cursor-pointer"
+            className={`text-xs font-bold cursor-pointer ${
+              toastMessage?.type === 'error'
+                ? 'text-rose-700 hover:text-rose-900'
+                : 'text-emerald-700 hover:text-emerald-900'
+            }`}
           >
             Dismiss
           </button>
@@ -490,7 +571,7 @@ export default function VehiclesPage() {
               setStatusFilter(val);
               setCurrentPage(1);
             }}
-            options={CONTROLLED_STATUSES.map((s) => ({
+            options={controlledStatuses.map((s) => ({
               value: s,
               label: s === 'All' ? 'All Statuses' : s,
             }))}
@@ -671,17 +752,19 @@ export default function VehiclesPage() {
 
                       {/* 5. Status (Controlled List) */}
                       <td className="py-3.5 px-4">
-                        <StatusBadge status={car.status} />
+                        <StatusBadge
+                          status={car.status}
+                          color={car.statusColor || statusColorMap.get(String(car.status || '').toLowerCase().trim())}
+                        />
                       </td>
 
                       {/* 6. Assigned Driver */}
                       <td className="py-3.5 px-4">
                         <span
-                          className={`font-semibold ${
-                            !car.driver || car.driver === 'Unassigned'
-                              ? 'text-slate-400 italic'
-                              : 'text-[#0A1E42]'
-                          }`}
+                          className={`font-semibold ${!car.driver || car.driver === 'Unassigned'
+                            ? 'text-slate-400 italic'
+                            : 'text-[#0A1E42]'
+                            }`}
                         >
                           {car.driver || 'Unassigned'}
                         </span>
@@ -777,6 +860,7 @@ export default function VehiclesPage() {
         }}
         onSave={handleSaveVehicle}
         vehicle={editingVehicle}
+        vehicleStatuses={dbVehicleStatuses}
       />
 
       {/* 7-Tab Vehicle Details Modal */}

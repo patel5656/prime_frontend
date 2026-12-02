@@ -32,6 +32,7 @@ import ConfirmationModal from '../../components/common/ConfirmationModal';
 import Modal from '../../components/common/Modal';
 import TicketModal from './TicketModal';
 import { tollsApi } from '../../api/tollsApi';
+import { settingsApi } from '../../api';
 import { exportToCsv } from '../../utils/exportCsv';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useFleet } from '../../context/FleetContext';
@@ -56,6 +57,29 @@ export default function TollsTicketsPage() {
   const [deletingTicket, setDeletingTicket] = useState(null);
   const [viewingProof, setViewingProof] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const [dbTicketStatuses, setDbTicketStatuses] = useState([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadTicketStatuses = async () => {
+      try {
+        const res = await settingsApi.getStatusesAndCategories();
+        if (isMounted && Array.isArray(res?.ticketStatuses) && res.ticketStatuses.length > 0) {
+          setDbTicketStatuses(res.ticketStatuses);
+        }
+      } catch (err) {
+        console.warn('Could not load ticket statuses from DB:', err.message);
+      }
+    };
+    loadTicketStatuses();
+    window.addEventListener('statuses_updated', loadTicketStatuses);
+    window.addEventListener('focus', loadTicketStatuses);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('statuses_updated', loadTicketStatuses);
+      window.removeEventListener('focus', loadTicketStatuses);
+    };
+  }, []);
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
@@ -211,10 +235,11 @@ export default function TollsTicketsPage() {
       // Status / tab filter
       if (activeTab === 'all') return true;
       if (activeTab === 'overdue') {
-        return t.dueDate && t.dueDate < todayStr && t.status !== 'Paid';
+        return t.dueDate && t.dueDate < todayStr && t.coreStatus !== 'paid' && t.status !== 'Paid';
       }
       if (activeTab === 'unresolved') {
         return (
+          ['unassigned', 'under_review', 'assigned', 'disputed'].includes(t.coreStatus) ||
           t.status === 'Unassigned' ||
           t.status === 'Under Review' ||
           t.status === 'Assigned' ||
@@ -223,10 +248,10 @@ export default function TollsTicketsPage() {
         );
       }
       if (activeTab === 'charged') {
-        return t.status === 'Charged' || (t.chargedToDriver && t.status !== 'Paid');
+        return t.coreStatus === 'charged' || t.status === 'Charged' || (t.chargedToDriver && t.coreStatus !== 'paid' && t.status !== 'Paid');
       }
       if (activeTab === 'paid') {
-        return t.status === 'Paid';
+        return t.coreStatus === 'paid' || t.status === 'Paid';
       }
       return true;
     });
@@ -355,11 +380,7 @@ export default function TollsTicketsPage() {
   };
 
   const handleExport = () => {
-    if (activeTab === 'tolls') {
-      exportToCsv('PrimeRoute_Tolls_Export', filteredTolls);
-    } else {
-      exportToCsv('PrimeRoute_Citations_Violations_Export', filteredTickets);
-    }
+    exportToCsv('PrimeRoute_Citations_Violations_Export', filteredTickets);
   };
 
   return (
@@ -421,7 +442,7 @@ export default function TollsTicketsPage() {
       )}
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Card 1: Overdue Citations */}
         <StatCard
           title="Overdue Citations"
@@ -472,23 +493,6 @@ export default function TollsTicketsPage() {
           progress={90}
           progressColor="bg-[#075EE8]"
         />
-
-        {/* Card 4: Electronic Tollway Volume */}
-        <StatCard
-          title="E-ZPass Toll Summary"
-          value={formatCurrency(stats.tollTotal)}
-          prefix=""
-          change={`${stats.tollCount} Pings`}
-          isPositive={true}
-          icon={CreditCard}
-          iconColor="text-indigo-600"
-          iconBg="bg-indigo-50/90 border border-indigo-100"
-          badge="Auto-Replenished"
-          badgeColor="bg-indigo-50 text-indigo-700 border-indigo-200"
-          subtitle="Tunnels, Bridges & Gates"
-          progress={100}
-          progressColor="bg-indigo-600"
-        />
       </div>
 
       {/* Filter Tabs & Search Bar */}
@@ -501,7 +505,6 @@ export default function TollsTicketsPage() {
             { id: 'overdue', label: `Overdue (${stats.overdueCount})`, isAlert: stats.overdueCount > 0 },
             { id: 'charged', label: 'Charged to Driver' },
             { id: 'paid', label: 'Paid & Cleared' },
-            { id: 'tolls', label: 'E-ZPass Tolls' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -537,14 +540,14 @@ export default function TollsTicketsPage() {
         </div>
       </div>
 
-      {/* Table Section: Violations OR Toll Transactions */}
+      {/* Table Section: Violations */}
       {isLoading ? (
         <div className="bg-white rounded-2xl border border-slate-100 p-12 flex flex-col items-center justify-center text-center">
           <Loader2 className="w-8 h-8 text-[#075EE8] animate-spin mb-3" />
           <h3 className="font-bold text-slate-800 text-sm">Loading Live Records...</h3>
           <p className="text-xs text-slate-400 mt-1">Connecting to MySQL tolls and violations database</p>
         </div>
-      ) : activeTab !== 'tolls' ? (
+      ) : (
         <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] overflow-hidden">
           {filteredTickets.length === 0 ? (
             <EmptyState
@@ -689,7 +692,7 @@ export default function TollsTicketsPage() {
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             {/* Workflow: Unassigned -> Put Under Review */}
-                            {t.status === 'Unassigned' && (
+                            {(t.status === 'Unassigned' || t.coreStatus === 'unassigned') && (
                               <button
                                 onClick={() => handlePutUnderReview(t.id)}
                                 className="px-2 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[10px] font-bold shadow-2xs transition-all cursor-pointer"
@@ -700,7 +703,7 @@ export default function TollsTicketsPage() {
                             )}
 
                             {/* Workflow: Under Review -> Assign Driver */}
-                            {t.status === 'Under Review' && (
+                            {(t.status === 'Under Review' || t.coreStatus === 'under_review') && (
                               <button
                                 onClick={() => handleConfirmAssignment(t.id)}
                                 className="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[10px] font-bold shadow-2xs transition-all cursor-pointer"
@@ -711,7 +714,7 @@ export default function TollsTicketsPage() {
                             )}
 
                             {/* Workflow: Assigned -> Charge Driver */}
-                            {t.status === 'Assigned' && (
+                            {(t.status === 'Assigned' || t.coreStatus === 'assigned') && (
                               <button
                                 onClick={() => handleChargeDriver(t)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#075EE8] hover:bg-[#0650C7] text-white shadow-2xs transition-all active:scale-95 cursor-pointer"
@@ -722,7 +725,7 @@ export default function TollsTicketsPage() {
                             )}
 
                             {/* Workflow: Charged -> Mark Paid / Dispute */}
-                            {t.status === 'Charged' && (
+                            {(t.status === 'Charged' || t.coreStatus === 'charged') && (
                               <>
                                 <button
                                   onClick={() => handleMarkPaid(t.id)}
@@ -742,7 +745,7 @@ export default function TollsTicketsPage() {
                             )}
 
                             {/* Workflow: Disputed */}
-                            {t.status === 'Disputed' && (
+                            {(t.status === 'Disputed' || t.coreStatus === 'disputed') && (
                               <button
                                 onClick={() => handleConfirmAssignment(t.id)}
                                 className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold shadow-2xs transition-all cursor-pointer"
@@ -780,49 +783,6 @@ export default function TollsTicketsPage() {
             </div>
           )}
         </div>
-      ) : (
-        /* Electronic Toll Transactions Table */
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-[#0A1E42] text-sm">Automated Electronic Tollway Gateway (E-ZPass)</h3>
-              <p className="text-xs text-slate-500">Live transponder scans, automatic replenishment ledger, and bridge tolls</p>
-            </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-100 text-[#075EE8]">
-              {filteredTolls.length} Transponder Scans
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#F8FAFC] border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Trans. ID</th>
-                  <th className="py-3.5 px-4">Vehicle</th>
-                  <th className="py-3.5 px-4">Toll Plaza / Crossing Location</th>
-                  <th className="py-3.5 px-4">Timestamp</th>
-                  <th className="py-3.5 px-4 text-right">Toll Fee</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredTolls.map((toll) => (
-                  <tr key={toll.id || toll.rawId} className="hover:bg-blue-50/20">
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#075EE8]">{toll.id}</td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800">{toll.vehicle}</td>
-                    <td className="py-3.5 px-4 text-slate-700">{toll.tollLocation}</td>
-                    <td className="py-3.5 px-4 text-slate-500 font-mono">{toll.date}</td>
-                    <td className="py-3.5 px-4 text-right font-extrabold text-[#0A1E42] font-mono">
-                      {formatCurrency(toll.amount)}
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <StatusBadge status={toll.status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
       )}
 
       {/* Ticket Modal */}
@@ -834,6 +794,7 @@ export default function TollsTicketsPage() {
         }}
         onSave={handleSaveTicket}
         ticket={editingTicket}
+        ticketStatuses={dbTicketStatuses}
       />
 
       {/* Proof / Voucher Preview Modal */}

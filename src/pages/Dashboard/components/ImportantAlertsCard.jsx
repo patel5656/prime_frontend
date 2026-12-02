@@ -109,19 +109,30 @@ export default function ImportantAlertsCard({ onNavigate, alerts: propAlerts }) 
   ];
 
   const dynamicAlerts = propAlerts && Array.isArray(propAlerts)
-    ? propAlerts.map((a) => ({
-        id: `alert-${a.id}`,
-        title: a.title,
-        badge: a.badge || 'Expiring',
-        module: 'rentals',
-        link: 'rentals',
-        icon: a.severity === 'danger' ? Calendar : a.severity === 'warning' ? Wrench : Bell,
-        iconColor: a.severity === 'danger' ? 'text-rose-600' : 'text-amber-600',
-        bgColor: a.severity === 'danger' ? 'bg-rose-50' : 'bg-amber-50',
-        badgeColor: a.severity === 'danger' ? 'text-rose-600' : 'text-amber-600',
-        visible: true,
-      }))
-    : allAlerts;
+    ? propAlerts.map((a) => {
+        const tab = a.targetTab || 'rentals';
+        const iconByTab = {
+          rentals: Calendar,
+          maintenance: Wrench,
+          'tolls-tickets': Receipt,
+          documents: FolderArchive,
+          drivers: Users,
+          inspections: ClipboardCheck
+        };
+        return {
+          id: `alert-${a.id}`,
+          title: a.title,
+          badge: a.badge || 'Alert',
+          module: tab,
+          link: tab,
+          icon: iconByTab[tab] || (a.severity === 'danger' ? ShieldAlert : Bell),
+          iconColor: a.severity === 'danger' ? 'text-rose-600' : a.severity === 'warning' ? 'text-amber-600' : 'text-[#075EE8]',
+          bgColor: a.severity === 'danger' ? 'bg-rose-50' : a.severity === 'warning' ? 'bg-amber-50' : 'bg-blue-50',
+          badgeColor: a.severity === 'danger' ? 'text-rose-600' : a.severity === 'warning' ? 'text-amber-600' : 'text-[#075EE8]',
+          visible: true,
+        };
+      })
+    : [];
 
   const visibleAlerts = dynamicAlerts.filter((a) => a.visible);
 

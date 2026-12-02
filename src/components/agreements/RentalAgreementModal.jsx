@@ -179,7 +179,7 @@ Driver: Digitally Signed (${data.driverName})
     URL.revokeObjectURL(url);
   };
 
-  const handleConfirmSignatures = () => {
+  const handleConfirmSignatures = async () => {
     if (!driverSignature) {
       setValidationError('Driver signature is required to execute this legal agreement.');
       return;
@@ -212,8 +212,9 @@ Driver: Digitally Signed (${data.driverName})
     };
 
     // Update shared context and API layer
+    let persisted = updatedRental;
     if (updateRental) {
-      updateRental(rental.id, updatedRental);
+      persisted = await updateRental(rental.id, updatedRental);
     } else {
       setRentals((prev) =>
         prev.map((r) => (r.id === rental.id ? updatedRental : r))
@@ -221,7 +222,7 @@ Driver: Digitally Signed (${data.driverName})
     }
 
     if (onAgreementSigned) {
-      onAgreementSigned(updatedRental);
+      onAgreementSigned(persisted || updatedRental);
     }
 
     setIsSubmitting(false);

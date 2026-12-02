@@ -121,11 +121,11 @@ export default function LoginPage({ onLogin }) {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F7FC] flex flex-col lg:flex-row antialiased selection:bg-[#075EE8] selection:text-white font-sans">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#F4F7FC] flex flex-col lg:flex-row antialiased selection:bg-[#075EE8] selection:text-white font-sans">
       {/* ======================================================== */}
-      {/* LEFT SECTION – PREMIUM BRANDING / HERO AREA (~55% Width) */}
+      {/* LEFT SECTION – PREMIUM BRANDING / HERO AREA (~52-55%)    */}
       {/* ======================================================== */}
-      <div className="relative hidden lg:flex lg:w-[55%] bg-[#071D49] text-white flex-col justify-between p-10 xl:p-14 overflow-hidden border-r border-[#0D2D6C]">
+      <div className="relative hidden lg:flex lg:w-[52%] xl:w-[55%] bg-[#071D49] text-white flex-col justify-between p-8 xl:p-14 overflow-hidden border-r border-[#0D2D6C]">
         {/* Background Visual Layer: Modern Fleet Vehicle with Deep Navy Gradient Overlay */}
         <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
           <img
@@ -196,9 +196,9 @@ export default function LoginPage({ onLogin }) {
         </div>
 
         {/* HERO CONTENT AREA */}
-        <div className="relative z-10 my-auto py-8 max-w-xl">
+        <div className="relative z-10 my-auto py-6 xl:py-8 max-w-xl">
           {/* Main Heading */}
-          <h1 className="text-4xl xl:text-[46px] font-black text-white leading-[1.15] tracking-tight">
+          <h1 className="text-3xl xl:text-[46px] font-black text-white leading-[1.15] tracking-tight">
             Manage. Track. Grow. <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-blue-100 to-[#38BDF8]">
               Your Fleet. Your Business.
@@ -206,65 +206,65 @@ export default function LoginPage({ onLogin }) {
           </h1>
 
           {/* Supporting Description */}
-          <p className="text-sm xl:text-[15px] text-slate-300 mt-4 leading-relaxed font-normal">
+          <p className="text-xs sm:text-sm xl:text-[15px] text-slate-300 mt-3.5 xl:mt-4 leading-relaxed font-normal">
             Complete fleet management, intelligent vehicle leasing, real-time operations and financial visibility — all in one powerful platform.
           </p>
 
           {/* THREE COMPACT INFORMATION CARDS */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-8">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 xl:gap-3.5 mt-6 xl:mt-8">
             {/* Card 1: Fleet Management */}
-            <div className="p-4 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/15 hover:bg-white/[0.12] transition-all duration-300">
-              <div className="w-8 h-8 rounded-lg bg-[#075EE8]/40 flex items-center justify-center text-[#38BDF8] mb-2.5">
+            <div className="p-3 xl:p-4 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/15 hover:bg-white/[0.12] transition-all duration-300">
+              <div className="w-8 h-8 rounded-lg bg-[#075EE8]/40 flex items-center justify-center text-[#38BDF8] mb-2">
                 <Car className="w-4 h-4" />
               </div>
               <h4 className="text-xs font-bold text-white tracking-wide">Fleet Management</h4>
-              <ul className="text-[11px] text-slate-300 space-y-1 mt-2">
+              <ul className="text-[11px] text-slate-300 space-y-1 mt-1.5">
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Vehicle tracking
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Vehicle tracking
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Fleet availability
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Fleet availability
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Vehicle operations
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Vehicle operations
                 </li>
               </ul>
             </div>
 
             {/* Card 2: Smart Analytics */}
-            <div className="p-4 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/15 hover:bg-white/[0.12] transition-all duration-300">
-              <div className="w-8 h-8 rounded-lg bg-[#075EE8]/40 flex items-center justify-center text-[#38BDF8] mb-2.5">
+            <div className="p-3 xl:p-4 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/15 hover:bg-white/[0.12] transition-all duration-300">
+              <div className="w-8 h-8 rounded-lg bg-[#075EE8]/40 flex items-center justify-center text-[#38BDF8] mb-2">
                 <BarChart3 className="w-4 h-4" />
               </div>
               <h4 className="text-xs font-bold text-white tracking-wide">Smart Analytics</h4>
-              <ul className="text-[11px] text-slate-300 space-y-1 mt-2">
+              <ul className="text-[11px] text-slate-300 space-y-1 mt-1.5">
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Monthly revenue
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Monthly revenue
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Expense tracking
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Expense tracking
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Profit insights
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Profit insights
                 </li>
               </ul>
             </div>
 
             {/* Card 3: Operational Control */}
-            <div className="p-4 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/15 hover:bg-white/[0.12] transition-all duration-300">
-              <div className="w-8 h-8 rounded-lg bg-[#075EE8]/40 flex items-center justify-center text-[#38BDF8] mb-2.5">
+            <div className="p-3 xl:p-4 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/15 hover:bg-white/[0.12] transition-all duration-300">
+              <div className="w-8 h-8 rounded-lg bg-[#075EE8]/40 flex items-center justify-center text-[#38BDF8] mb-2">
                 <SlidersHorizontal className="w-4 h-4" />
               </div>
               <h4 className="text-xs font-bold text-white tracking-wide">Operational Control</h4>
-              <ul className="text-[11px] text-slate-300 space-y-1 mt-2">
+              <ul className="text-[11px] text-slate-300 space-y-1 mt-1.5">
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Driver management
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Driver management
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Maintenance tracking
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Maintenance tracking
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <span className="w-1 h-1 rounded-full bg-[#38BDF8]" /> Rental operations
+                  <span className="w-1 h-1 rounded-full bg-[#38BDF8] shrink-0" /> Rental operations
                 </li>
               </ul>
             </div>
@@ -272,7 +272,7 @@ export default function LoginPage({ onLogin }) {
         </div>
 
         {/* TRUST SECTION AT BOTTOM */}
-        <div className="relative z-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="relative z-10 pt-5 xl:pt-6 border-t border-white/10 flex flex-col xl:flex-row xl:items-center justify-between gap-3 text-xs">
           <div>
             <p className="font-bold text-white text-[12px] tracking-wide">
               Trusted Fleet Management Platform
@@ -282,7 +282,7 @@ export default function LoginPage({ onLogin }) {
             </p>
           </div>
 
-          <div className="flex items-center gap-4 text-[11px] text-slate-300">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-300">
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Secure Access
             </span>
@@ -297,29 +297,32 @@ export default function LoginPage({ onLogin }) {
       </div>
 
       {/* ======================================================== */}
-      {/* RIGHT SECTION – LOGIN FORM (~45% Width)                  */}
+      {/* RIGHT SECTION – LOGIN FORM (~45-48% Width)               */}
       {/* ======================================================== */}
-      <div className="flex-1 flex flex-col justify-between px-4 py-6 sm:px-8 sm:py-10 xl:p-14 bg-[#F4F7FC] overflow-y-auto">
-        {/* Mobile Branding Header (Only visible on small devices) */}
-        <div className="lg:hidden flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
-          <div className="flex items-center gap-2.5">
+      <div className="flex-1 lg:w-[48%] xl:w-[45%] flex flex-col justify-between px-3.5 pt-4 pb-12 sm:px-8 sm:py-8 lg:px-8 lg:py-10 xl:p-14 bg-[#F4F7FC] overflow-y-auto">
+        {/* Mobile & Tablet Branding Header (Hidden on Laptop/Desktop lg+) */}
+        <div className="lg:hidden w-full max-w-md md:max-w-lg mx-auto flex items-center justify-between pb-3.5 mb-4 sm:mb-6 border-b border-slate-200">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/primeroute-logo.png"
               alt="PrimeRoute"
-              className="h-8 sm:h-9 w-auto object-contain"
+              className="h-8 sm:h-9 w-auto object-contain shrink-0"
             />
-            <div className="border-l border-slate-200 pl-2.5">
+            <div className="border-l border-slate-200 pl-2.5 min-w-0">
               <span className="text-base sm:text-lg font-black text-[#071D49] leading-tight block">
                 PRIME<span className="text-[#075EE8]">ROUTE</span>
               </span>
-              <span className="text-[10px] text-slate-500 font-medium">Enterprise Fleet Management</span>
+              <span className="text-[10px] sm:text-[11px] text-slate-500 font-medium block truncate">Enterprise Fleet Management</span>
             </div>
           </div>
+          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-[#075EE8] border border-blue-200/80 shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5" /> Secure Portal
+          </span>
         </div>
 
         {/* Centered Login Card */}
-        <div className="w-full max-w-md mx-auto my-auto">
-          <div className="bg-white rounded-3xl p-5 sm:p-7 md:p-8 shadow-[0_4px_24px_rgba(7,29,73,0.06)] border border-slate-200/80">
+        <div className="w-full max-w-md md:max-w-lg lg:max-w-md mx-auto my-auto">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 md:p-8 shadow-[0_4px_24px_rgba(7,29,73,0.06)] border border-slate-200/80">
             {/* Header Titles */}
             <div className="mb-5 sm:mb-6">
               <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-[#075EE8] bg-blue-50 px-2 py-0.5 rounded-md mb-2">
@@ -338,27 +341,27 @@ export default function LoginPage({ onLogin }) {
               <label className="text-xs font-bold text-[#14213D] block mb-1.5">
                 Account Role
               </label>
-              <div className="p-3 sm:p-3.5 rounded-2xl border-2 border-[#075EE8] bg-blue-50/70 shadow-sm flex items-center justify-between gap-3 transition-all">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-10 h-10 rounded-xl bg-[#075EE8] flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
-                    <Shield className="w-5 h-5" />
+              <div className="p-3 sm:p-3.5 rounded-2xl border-2 border-[#075EE8] bg-blue-50/70 shadow-sm flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 transition-all">
+                <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#075EE8] flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0 mt-0.5 sm:mt-0">
+                    <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm font-extrabold text-[#071D49] whitespace-nowrap">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <span className="text-xs sm:text-sm font-extrabold text-[#071D49] leading-tight">
                         {roleInfo.name}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#075EE8]/15 text-[#075EE8] border border-[#075EE8]/20 shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#075EE8]/15 text-[#075EE8] border border-[#075EE8]/20 whitespace-nowrap shrink-0">
                         {roleInfo.badge}
                       </span>
                     </div>
-                    <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
+                    <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-1 leading-snug sm:truncate">
                       {roleInfo.subtitle}
                     </p>
                   </div>
                 </div>
-                <div className="w-6 h-6 rounded-full bg-[#075EE8] text-white flex items-center justify-center shrink-0 shadow-sm ml-1">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#075EE8] text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5 sm:mt-0">
+                  <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
                 </div>
               </div>
             </div>
@@ -467,24 +470,24 @@ export default function LoginPage({ onLogin }) {
                     setEmailError('');
                     setPasswordError('');
                   }}
-                  className="w-full py-2.5 px-3 bg-gradient-to-r from-blue-50 via-indigo-50/70 to-blue-50 hover:from-blue-100 hover:via-indigo-100 hover:to-blue-100 border border-blue-200/90 rounded-xl flex items-center justify-between text-left transition-all duration-150 cursor-pointer shadow-xs group"
+                  className="w-full py-2.5 px-3 bg-gradient-to-r from-blue-50 via-indigo-50/70 to-blue-50 hover:from-blue-100 hover:via-indigo-100 hover:to-blue-100 border border-blue-200/90 rounded-xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-left transition-all duration-150 cursor-pointer shadow-xs group"
                   title="Click to auto-fill Marcus Brody Owner credentials"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-lg bg-[#075EE8]/10 text-[#075EE8] flex items-center justify-center font-bold">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="w-7 h-7 rounded-lg bg-[#075EE8]/10 text-[#075EE8] flex items-center justify-center font-bold shrink-0">
                       <Zap className="w-4 h-4 fill-[#075EE8]" />
                     </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <span>Click to Fill ID & Pass</span>
-                        <span className="text-[10px] px-1.5 py-0.5 font-bold bg-[#075EE8] text-white rounded">Auto-Fill</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
+                        <span className="leading-tight">Click to Fill ID &amp; Pass</span>
+                        <span className="text-[10px] px-1.5 py-0.5 font-bold bg-[#075EE8] text-white rounded whitespace-nowrap shrink-0">Auto-Fill</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                        marcus.brody@primeroute.io <span className="text-slate-400 font-sans">• Owner</span>
+                      <div className="text-[11px] text-slate-500 font-mono mt-0.5 break-all sm:break-normal sm:truncate">
+                        marcus.brody@primeroute.io <span className="text-slate-400 font-sans whitespace-nowrap">• Owner</span>
                       </div>
                     </div>
                   </div>
-                  <div className="text-[11px] font-bold text-[#075EE8] group-hover:translate-x-0.5 transition-transform flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-blue-200/80 shadow-2xs">
+                  <div className="ml-auto sm:ml-0 text-[11px] font-bold text-[#075EE8] group-hover:translate-x-0.5 transition-transform flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-blue-200/80 shadow-2xs shrink-0 whitespace-nowrap">
                     <span>Fill</span>
                     <ArrowRight className="w-3 h-3" />
                   </div>
@@ -512,6 +515,19 @@ export default function LoginPage({ onLogin }) {
             </form>
 
 
+          </div>
+
+          {/* Mobile & Tablet Trust Footer */}
+          <div className="lg:hidden mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] text-slate-500">
+            <span className="flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> Secure Access
+            </span>
+            <span className="flex items-center gap-1">
+              <Building className="w-3.5 h-3.5 text-[#075EE8]" /> Enterprise Ready
+            </span>
+            <span className="flex items-center gap-1">
+              <Zap className="w-3.5 h-3.5 text-amber-500" /> Real-Time Fleet
+            </span>
           </div>
         </div>
       </div>

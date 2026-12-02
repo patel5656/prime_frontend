@@ -57,7 +57,7 @@ export default function RentalAmendModal({
   const currentMileage = rental.mileageAllowance || 1200;
   const amendmentHistory = rental.amendmentHistory || [];
 
-  const handleApplyAmendment = (e) => {
+  const handleApplyAmendment = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -140,10 +140,10 @@ export default function RentalAmendModal({
       amendmentHistory: [newAmendmentRecord, ...amendmentHistory]
     };
 
-    updateRental(rental.id, updatedRental);
+    const persisted = await updateRental(rental.id, updatedRental);
 
     if (onSaved) {
-      onSaved(updatedRental);
+      onSaved(persisted || updatedRental);
     }
 
     setSuccess('Amendment successfully recorded and contract terms updated!');

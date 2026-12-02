@@ -44,12 +44,34 @@ export default function DriverModal({
 
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
+
+  const formatVehicleOption = (v) => {
+    if (!v) return '';
+    const base = `${v.make || ''} ${v.model || ''}`.trim() || v.name || 'Vehicle';
+    return v.plate ? `${base} (${v.plate})` : base;
+  };
 
   useEffect(() => {
+    if (!isOpen) return;
     if (driver) {
+      const matchedVehicle = (vehicles || []).find((v) => {
+        if (driver.vehicleId && v.id === driver.vehicleId) return true;
+        if (driver.name && v.driver && v.driver.toLowerCase() === driver.name.toLowerCase()) return true;
+        if (driver.vehicle && driver.vehicle !== 'Unassigned') {
+          const opt = formatVehicleOption(v);
+          return opt === driver.vehicle || v.name === driver.vehicle || (v.plate && driver.vehicle.includes(v.plate));
+        }
+        return false;
+      });
+      const resolvedVehicleLabel = matchedVehicle
+        ? formatVehicleOption(matchedVehicle)
+        : (driver.vehicle || 'Unassigned');
+
       setFormData({
         ...defaultForm,
         ...driver,
+        vehicle: resolvedVehicleLabel,
         startDate: driver.startDate || driver.joiningDate || new Date().toISOString().split('T')[0],
         joiningDate: driver.joiningDate || driver.startDate || new Date().toISOString().split('T')[0],
         licenseState: driver.licenseState || 'NY',
@@ -57,7 +79,7 @@ export default function DriverModal({
         emergencyContact: driver.emergencyContact || '',
       });
       setErrors({});
-    } else if (isOpen) {
+    } else {
       // Auto-generate next driver ID
       const existingIds = (drivers || []).map((d) => d.id).filter(Boolean);
       let nextNum = 101;
@@ -70,7 +92,7 @@ export default function DriverModal({
       });
       setErrors({});
     }
-  }, [driver, isOpen, drivers]);
+  }, [driver, isOpen]);
 
   const handleAutoFillSample = () => {
     const existingIds = (drivers || []).map((d) => d.id).filter(Boolean);
@@ -109,8 +131,13 @@ export default function DriverModal({
       return updated;
     });
 
-    if (errors[name]) {
-      setErrors((prev) => ({ ...prev, [name]: null }));
+    if (errors[name] || errors.submit) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        delete next.submit;
+        return next;
+      });
     }
   };
 
@@ -179,9 +206,9 @@ export default function DriverModal({
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!validate() || isSaving) return;
 
     const payload = {
       ...formData,
@@ -193,14 +220,45 @@ export default function DriverModal({
       balance: Number(formData.balance) || 0,
     };
 
-    onSave(payload);
-    onClose();
+    try {
+      setIsSaving(true);
+      await onSave(payload);
+      onClose();
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        submit: err?.message || 'Failed to save driver changes. Please try again.',
+      }));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Compile vehicle options
+  // Compile unique plate-labeled vehicle options (only available/unassigned + currently assigned to this driver)
   const vehicleOptions = [
     'Unassigned',
-    ...Array.from(new Set((vehicles || []).map((v) => v.name || `${v.make} ${v.model} (${v.plate})`).filter(Boolean))),
+    ...Array.from(
+      new Set(
+        (vehicles || [])
+          .filter((v) => {
+            const optLabel = formatVehicleOption(v);
+            const isAssignedToCurrent =
+              isEditing &&
+              ((driver?.vehicleId && v.id === driver.vehicleId) ||
+                (driver?.name && v.driver && v.driver.toLowerCase() === driver.name.toLowerCase()) ||
+                (formData.vehicle && formData.vehicle !== 'Unassigned' && optLabel === formData.vehicle));
+            if (isAssignedToCurrent) return true;
+            const isAvailable =
+              v.canRent === true ||
+              v.coreStatus === 'available' ||
+              String(v.status || '').toLowerCase() === 'available';
+            const isUnassigned = !v.driver || v.driver === 'Unassigned';
+            return isAvailable && isUnassigned;
+          })
+          .map(formatVehicleOption)
+          .filter(Boolean)
+      )
+    ),
   ];
 
   return (
@@ -241,6 +299,7 @@ export default function DriverModal({
                 value={formData.id}
                 onChange={handleChange}
                 placeholder="e.g. DRV-101"
+                disabled={isEditing}
                 required
               />
               {errors.id && <p className="text-[11px] text-rose-600 font-semibold mt-1">{errors.id}</p>}
@@ -400,6 +459,7 @@ export default function DriverModal({
                 value={formData.vehicle}
                 onChange={handleChange}
                 options={vehicleOptions}
+                placeholder=""
               />
             </div>
 
@@ -460,9 +520,10 @@ export default function DriverModal({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-[#075EE8] hover:bg-[#0650C7] text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all active:scale-95 cursor-pointer"
+              disabled={isSaving}
+              className="px-6 py-2.5 rounded-xl bg-[#075EE8] hover:bg-[#0650C7] text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all active:scale-95 cursor-pointer disabled:opacity-60"
             >
-              {isEditing ? 'Save Driver Changes' : 'Register Driver'}
+              {isSaving ? 'Saving...' : isEditing ? 'Save Driver Changes' : 'Register Driver'}
             </button>
           </div>
         </div>

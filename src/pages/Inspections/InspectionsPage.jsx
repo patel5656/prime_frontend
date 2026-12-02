@@ -20,13 +20,18 @@ import InspectionsTable from './components/InspectionsTable';
 import AccidentsTable from './components/AccidentsTable';
 import AwaitingInspectionsTable from './components/AwaitingInspectionsTable';
 import { useFleet } from '../../context/FleetContext';
+import { useRole } from '../../context/RoleContext';
 import { exportToCsv } from '../../utils/exportCsv';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { inspectionsApi } from '../../api/inspectionsApi';
 import Can from '../../auth/Can';
 
 export default function InspectionsPage() {
-  const { inspections, setInspections, accidents, setAccidents, vehicles, rentals, drivers } = useFleet();
+  const { inspections, setInspections, accidents, setAccidents, vehicles, rentals, drivers, refreshVehicles } = useFleet();
+  const { activeRole } = useRole();
+  const defaultInspectorName = activeRole?.fullName
+    ? `${activeRole.fullName} (${activeRole.title || activeRole.name})`
+    : 'Marcus Brody (Fleet Tech)';
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'awaiting' | 'pickup' | 'return' | 'damaged' | 'accidents'
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -35,29 +40,34 @@ export default function InspectionsPage() {
   // Dynamic awaiting inspections derived from real fleet contracts and vehicle status
   const awaitingList = useMemo(() => {
     const list = [];
-    const inspectionPlates = new Set((inspections || []).map((i) => (i.plate || '').toUpperCase()));
     const inspectionContracts = new Set((inspections || []).map((i) => (i.contractId || '').toUpperCase()));
 
     (rentals || []).forEach((r) => {
       const contractUpper = (r.id || '').toUpperCase();
       const hasInspection = inspectionContracts.has(contractUpper);
-      if (!hasInspection && (r.status === 'Active' || r.status === 'Draft' || r.agreementStatus === 'Signed')) {
+      const isOpenRental = ['Active', 'Renewed', 'Draft', 'Awaiting Signature'].includes(r.status);
+      if (!hasInspection && isOpenRental) {
         const plate = r.agreementData?.plate || (r.vehicle?.match(/\(([^)]+)\)/)?.[1]) || 'PR-FLEET';
+        const matchedVeh = (vehicles || []).find(
+          (v) => v.id === r.vehicleId || (v.plate && plate && v.plate.toUpperCase() === plate.toUpperCase())
+        );
+        const expectedOdo = matchedVeh?.rawMileage ?? r.pickupOdometer ?? 0;
+
         list.push({
           id: `AWT-${r.id}`,
           vehicle: r.vehicle?.replace(/\s*\([^)]*\)/, '') || 'Fleet Vehicle',
-          vehicleId: r.vehicleId || 'N/A',
+          vehicleId: r.vehicleId || matchedVeh?.id || 'N/A',
           plate: plate,
           type: 'Check-out (Pickup)',
           driver: r.driver || r.customer || 'Assigned Driver',
           driverId: r.driverId || null,
           contractId: r.id,
           scheduledDate: r.startDate || new Date().toISOString().split('T')[0],
-          odometerExpected: r.pickupOdometer || 15000,
+          odometerExpected: expectedOdo,
           fuelEstimated: 'Full (100%)',
-          priority: 'Urgent',
+          priority: r.status === 'Active' || r.status === 'Renewed' ? 'Urgent' : 'Standard',
           status: 'Awaiting Handover Inspection',
-          reason: `Active rental contract ${r.id} requires certified pre-delivery handover sign-off.`
+          reason: `Rental contract ${r.id} (${r.status}) requires certified pre-delivery handover sign-off.`
         });
       }
     });
@@ -74,7 +84,7 @@ export default function InspectionsPage() {
           driverId: null,
           contractId: 'N/A',
           scheduledDate: new Date().toISOString().split('T')[0],
-          odometerExpected: v.rawMileage || 20000,
+          odometerExpected: v.rawMileage ?? 0,
           fuelEstimated: 'As-is',
           priority: 'Standard',
           status: 'In Maintenance',
@@ -296,17 +306,13 @@ export default function InspectionsPage() {
         const created = await inspectionsApi.createInspection(inspectionData);
         setInspections((prev) => [created, ...prev]);
       }
+      await refreshVehicles?.();
     } catch (err) {
       console.error('Failed to save inspection to MySQL:', err);
-      if (editingInspection && !editingInspection.isNew) {
-        setInspections((prev) =>
-          prev.map((i) => (i.id === inspectionData.id ? inspectionData : i))
-        );
-      } else {
-        setInspections((prev) => [inspectionData, ...prev]);
-      }
+      throw err;
+    } finally {
+      setEditingInspection(null);
     }
-    setEditingInspection(null);
   };
 
   const handleStartInspectionFromAwaiting = (awaitingItem) => {
@@ -323,7 +329,7 @@ export default function InspectionsPage() {
       driverId: awaitingItem.driverId,
       date: new Date().toISOString().split('T')[0],
       time: '10:00 AM',
-      odometer: awaitingItem.odometerExpected || 25000,
+      odometer: awaitingItem.odometerExpected ?? 0,
       fuelLevel: 100,
       exteriorCondition: 'Pristine / Clean',
       interiorCondition: 'Clean & Sanitized',
@@ -333,10 +339,10 @@ export default function InspectionsPage() {
       damageClassification: 'No Damage',
       existingDamage: 'No prior damage reported.',
       newDamage: 'None.',
-      inspector: 'Marcus Brody (Fleet Tech)',
+      inspector: defaultInspectorName,
       status: 'Passed',
       notes: awaitingItem.reason || '',
-      driverSignature: awaitingItem.driver,
+      driverSignature: awaitingItem.driver !== 'Unassigned' ? awaitingItem.driver : '',
       driverAcknowledged: true,
       photos: []
     });

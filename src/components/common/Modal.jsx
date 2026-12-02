@@ -41,14 +41,14 @@ export default function Modal({
           className={`relative w-full ${maxWidth} transform overflow-hidden rounded-3xl bg-white text-left shadow-2xl transition-all border border-slate-100 flex flex-col max-h-[85vh] sm:max-h-[90vh] z-10 animate-scale-up duration-250`}
         >
           {/* Fixed Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-[#F8FAFC] shrink-0">
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-[#0A1E42] tracking-tight">{title}</h3>
-              {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          <div className="flex items-start sm:items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 bg-[#F8FAFC] shrink-0">
+            <div className="min-w-0 flex-1 pr-2">
+              <h3 className="text-sm sm:text-lg font-bold text-[#0A1E42] tracking-tight leading-snug">{title}</h3>
+              {subtitle && <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
             </div>
             <button
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-xl transition-all duration-200 active:scale-90 group cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-xl transition-all duration-200 active:scale-90 group cursor-pointer shrink-0"
               aria-label="Close dialog"
             >
               <X className="w-5 h-5 group-hover:rotate-90 transition-transform duration-200" />

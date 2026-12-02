@@ -1,38 +1,18 @@
 import React from 'react';
-import { Bell, CheckCircle2, Clock, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { Bell, Clock, AlertTriangle, ShieldAlert, CheckCircle2, Wrench, Receipt, FolderArchive, Users } from 'lucide-react';
 
-export default function NotificationDropdown({ isOpen, onClose, onNavigate }) {
+const EVENT_ICON_MAP = {
+  overdue_payments: Users,
+  contract_ending: Clock,
+  document_expiry: FolderArchive,
+  oil_change_due: Wrench,
+  unpaid_tolls_tickets: Receipt,
+  unresolved_accidents: ShieldAlert,
+  vehicles_awaiting_inspection: AlertTriangle
+};
+
+export default function NotificationDropdown({ isOpen, onClose, onNavigate, alerts = [], isLoading = false, onMarkResolved }) {
   if (!isOpen) return null;
-
-  const notifications = [
-    {
-      id: 1,
-      title: '3 Contracts Expire Soon',
-      desc: 'Vehicle lease contracts expiring in the next 7 days.',
-      time: '15m ago',
-      icon: Clock,
-      color: 'text-rose-500 bg-rose-50',
-      tab: 'rentals'
-    },
-    {
-      id: 2,
-      title: 'Vehicle Maintenance Due',
-      desc: 'Toyota Camry SE due for 5,000 miles oil change.',
-      time: '1h ago',
-      icon: AlertTriangle,
-      color: 'text-amber-500 bg-amber-50',
-      tab: 'maintenance'
-    },
-    {
-      id: 3,
-      title: 'Unpaid Traffic Ticket',
-      desc: 'Violation NYC-PARK-881923 requires settlement ($75).',
-      time: '3h ago',
-      icon: ShieldAlert,
-      color: 'text-rose-600 bg-rose-50',
-      tab: 'tolls-tickets'
-    }
-  ];
 
   return (
     <>
@@ -41,53 +21,83 @@ export default function NotificationDropdown({ isOpen, onClose, onNavigate }) {
         <div className="flex items-center justify-between px-4 py-3 bg-[#F8FAFC] border-b border-slate-100">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-[#075EE8]" />
-            <span className="font-bold text-sm text-[#0A1E42]">Notifications</span>
+            <span className="font-bold text-sm text-[#0A1E42]">Live System Alerts</span>
           </div>
           <span className="text-[11px] font-semibold text-[#075EE8] bg-blue-50 px-2 py-0.5 rounded-full">
-            3 New
+            {alerts.length} Active
           </span>
         </div>
 
         <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-          {notifications.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.id}
-                onClick={() => {
-                  onNavigate(item.tab);
-                  onClose();
-                }}
-                className="p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex gap-3 items-start"
-              >
-                <div className={`p-2 rounded-xl shrink-0 ${item.color}`}>
-                  <Icon className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-[#0A1E42] truncate">{item.title}</p>
-                    <span className="text-[10px] text-slate-400">{item.time}</span>
+          {isLoading ? (
+            <div className="p-6 text-center text-xs text-slate-400">
+              Loading live alerts from MySQL...
+            </div>
+          ) : alerts.length === 0 ? (
+            <div className="p-6 text-center space-y-1.5">
+              <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto" />
+              <p className="text-xs font-bold text-slate-700">All clear</p>
+              <p className="text-[11px] text-slate-400">No unresolved alerts in the database.</p>
+            </div>
+          ) : (
+            alerts.map((item) => {
+              const Icon = EVENT_ICON_MAP[item.eventType] || AlertTriangle;
+              const colorClass = item.severity === 'danger'
+                ? 'text-rose-600 bg-rose-50'
+                : item.severity === 'warning'
+                  ? 'text-amber-600 bg-amber-50'
+                  : 'text-[#075EE8] bg-blue-50';
+
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => {
+                    onNavigate(item.targetTab || 'dashboard');
+                    onClose();
+                  }}
+                  className="p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex gap-3 items-start"
+                >
+                  <div className={`p-2 rounded-xl shrink-0 ${colorClass}`}>
+                    <Icon className="w-4 h-4" />
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{item.desc}</p>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[#0A1E42] truncate">{item.title}</p>
+                      <span className="text-[10px] text-slate-400 shrink-0">{item.timeAgo || item.timestamp}</span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{item.message}</p>
+                    {onMarkResolved && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMarkResolved(item);
+                        }}
+                        className="mt-1.5 text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Mark Resolved
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
 
         <div className="p-2.5 bg-[#F8FAFC] border-t border-slate-100 text-center">
           <button
+            type="button"
             onClick={() => {
-              onNavigate('reports');
+              onNavigate('settings');
               onClose();
             }}
-            className="text-xs font-semibold text-[#075EE8] hover:underline"
+            className="text-xs font-semibold text-[#075EE8] hover:underline cursor-pointer"
           >
-            View all system activities →
+            Manage notification rules &amp; history →
           </button>
         </div>
       </div>
     </>
   );
 }
-

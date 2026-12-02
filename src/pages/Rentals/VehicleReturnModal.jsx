@@ -194,7 +194,7 @@ export default function VehicleReturnModal({
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleConfirmReturn = (e) => {
+  const handleConfirmReturn = async (e) => {
     e.preventDefault();
     if (!validate()) return;
 
@@ -249,6 +249,7 @@ export default function VehicleReturnModal({
     const updatedRental = {
       ...rental,
       status: 'Completed',
+      vehicleStatusOnReturn: newVehicleStatus,
       returnDateTime: returnDateTimeISO,
       returnOdometer: returnOdoNum,
       returnFuelLevel: formData.returnFuelLevel,
@@ -268,10 +269,10 @@ export default function VehicleReturnModal({
       signedAt: rental.signedAt
     };
 
-    updateRental(rental.id, updatedRental);
+    const persisted = await updateRental(rental.id, updatedRental);
 
     if (onReturnCompleted) {
-      onReturnCompleted(updatedRental);
+      onReturnCompleted(persisted || updatedRental);
     }
 
     onClose();

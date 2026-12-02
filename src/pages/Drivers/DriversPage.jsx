@@ -24,7 +24,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import ConfirmationModal from '../../components/common/ConfirmationModal';
-import { driversApi, auditApi } from '../../api';
+import { driversApi, vehiclesApi, auditApi } from '../../api';
 import StatCard from '../../components/common/StatCard';
 import SearchBar from '../../components/common/SearchBar';
 import FilterDropdown from '../../components/common/FilterDropdown';
@@ -46,7 +46,7 @@ import { exportToCsv } from '../../utils/exportCsv';
 import { formatCurrency } from '../../utils/formatters';
 
 export default function DriversPage() {
-  const { drivers, setDrivers, updateVehicleStatus } = useFleet();
+  const { drivers, setDrivers, setVehicles, updateVehicleStatus } = useFleet();
   const { currentRoleId } = useRole();
   const shouldMask = shouldMaskDriverData(currentRoleId);
 
@@ -168,40 +168,60 @@ export default function DriversPage() {
   // Save Driver (Add or Edit)
   const handleSaveDriver = async (driverData) => {
     if (editingDriver) {
-      setDrivers((prev) =>
-        prev.map((d) => (d.id === driverData.id ? { ...d, ...driverData } : d))
-      );
+      const targetId = editingDriver.dbId || editingDriver.id;
       try {
-        await driversApi.updateDriver(driverData.id, driverData);
+        const savedDriver = await driversApi.updateDriver(targetId, driverData);
+        const mergedDriver = savedDriver || { ...editingDriver, ...driverData };
+        setDrivers((prev) =>
+          prev.map((d) =>
+            d.id === editingDriver.id || (editingDriver.dbId && d.dbId === editingDriver.dbId)
+              ? mergedDriver
+              : d
+          )
+        );
+        if (viewingDriver && (viewingDriver.id === editingDriver.id || (editingDriver.dbId && viewingDriver.dbId === editingDriver.dbId))) {
+          setViewingDriver(mergedDriver);
+        }
+        vehiclesApi.getVehicles()
+          .then((vList) => { if (Array.isArray(vList)) setVehicles(vList); })
+          .catch(() => {});
+        auditApi.appendAuditLog({
+          action: 'Driver Updated',
+          module: 'Drivers',
+          record: `${mergedDriver.name} (${mergedDriver.id})`,
+          details: `Driver ${mergedDriver.name} (${mergedDriver.id}) profile updated.`
+        });
+        setToastMessage(`✓ Driver ${mergedDriver.name} (${mergedDriver.id}) updated successfully.`);
       } catch (err) {
         console.error('Failed to update driver in database:', err);
+        setToastMessage({ type: 'error', text: err.message || 'Failed to update driver in database.' });
+        setTimeout(() => setToastMessage(null), 5000);
+        throw err;
       }
-      auditApi.appendAuditLog({
-        action: 'Driver Updated',
-        module: 'Drivers',
-        record: `${driverData.name} (${driverData.id})`,
-        details: `Driver ${driverData.name} (${driverData.id}) profile updated.`
-      });
-      setToastMessage(`✓ Driver ${driverData.name} (${driverData.id}) updated successfully.`);
     } else {
       try {
         const saved = await driversApi.createDriver(driverData);
         const driverToAdd = saved || driverData;
         setDrivers((prev) => [driverToAdd, ...prev.filter((d) => d.id !== driverToAdd.id && d.license !== driverToAdd.license)]);
+        vehiclesApi.getVehicles()
+          .then((vList) => { if (Array.isArray(vList)) setVehicles(vList); })
+          .catch(() => {});
+        auditApi.appendAuditLog({
+          action: 'Driver Registered',
+          module: 'Drivers',
+          record: `${driverToAdd.name} (${driverToAdd.id})`,
+          details: `New driver ${driverToAdd.name} (${driverToAdd.id}) registered in fleet.`
+        });
+        setToastMessage(`✓ New driver ${driverToAdd.name} (${driverToAdd.id}) registered successfully!`);
+        setSearchQuery('');
+        setStatusFilter('All');
+        setCurrentPage(1);
       } catch (err) {
         console.error('Failed to save driver to database:', err);
-        setDrivers((prev) => [driverData, ...prev]);
+        setToastMessage({ type: 'error', text: err.message || 'Failed to save driver to database.' });
+        setTimeout(() => setToastMessage(null), 5000);
+        throw err;
       }
-      auditApi.appendAuditLog({
-        action: 'Driver Registered',
-        module: 'Drivers',
-        record: `${driverData.name} (${driverData.id})`,
-        details: `New driver ${driverData.name} (${driverData.id}) registered in fleet.`
-      });
-      setToastMessage(`✓ New driver ${driverData.name} (${driverData.id}) registered successfully!`);
-      setSearchQuery('');
-      setStatusFilter('All');
-      setCurrentPage(1);
     }
     setEditingDriver(null);
     setIsAddModalOpen(false);
@@ -381,15 +401,29 @@ export default function DriversPage() {
 
       {/* Ephemeral Feedback Toast */}
       {toastMessage && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-xs font-bold text-emerald-800 animate-slide-down shadow-xs">
+        <div
+          className={`p-3.5 rounded-xl flex items-center justify-between gap-3 text-xs font-bold animate-slide-down shadow-xs border ${
+            toastMessage?.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{toastMessage}</span>
+            <CheckCircle2
+              className={`w-4 h-4 shrink-0 ${
+                toastMessage?.type === 'error' ? 'text-rose-600' : 'text-emerald-600'
+              }`}
+            />
+            <span>{typeof toastMessage === 'string' ? toastMessage : toastMessage.text}</span>
           </div>
           <button
             type="button"
             onClick={() => setToastMessage(null)}
-            className="text-emerald-700 hover:text-emerald-900 text-xs font-bold cursor-pointer"
+            className={`text-xs font-bold cursor-pointer ${
+              toastMessage?.type === 'error'
+                ? 'text-rose-700 hover:text-rose-900'
+                : 'text-emerald-700 hover:text-emerald-900'
+            }`}
           >
             Dismiss
           </button>

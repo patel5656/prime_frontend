@@ -15,6 +15,29 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useFleet } from '../../context/FleetContext';
+import { useRole } from '../../context/RoleContext';
+
+function compressImageToDataUrl(file, maxWidth = 1024, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(reader.result);
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function InspectionModal({
   isOpen,
@@ -23,17 +46,22 @@ export default function InspectionModal({
   inspection = null,
 }) {
   const { vehicles, drivers, rentals } = useFleet();
+  const { activeRole } = useRole();
+  const defaultInspector = activeRole?.fullName
+    ? `${activeRole.fullName} (${activeRole.title || activeRole.name})`
+    : 'Marcus Brody (Fleet Tech)';
 
   const [formData, setFormData] = useState({
     inspectionNumber: '',
     type: 'Check-out (Pickup)',
     contractId: 'N/A',
     vehicle: '',
+    vehicleId: '',
     plate: '',
     driver: '',
     date: new Date().toISOString().split('T')[0],
     time: '10:00 AM',
-    odometer: 15200,
+    odometer: 0,
     fuelLevel: 100,
     exteriorCondition: 'Pristine / Clean',
     interiorCondition: 'Clean & Sanitized',
@@ -43,7 +71,7 @@ export default function InspectionModal({
     damageClassification: 'No Damage',
     existingDamage: 'No pre-existing damage recorded.',
     newDamage: 'None. Clean check-out handover.',
-    inspector: 'Marcus Brody (Fleet Tech)',
+    inspector: defaultInspector,
     status: 'Passed',
     notes: '',
     driverSignature: '',
@@ -53,8 +81,12 @@ export default function InspectionModal({
 
   const [newPhotoLabel, setNewPhotoLabel] = useState('Front View');
   const [newPhotoUrl, setNewPhotoUrl] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
+    if (!isOpen) return;
+    setSaveError('');
     if (inspection) {
       setFormData({
         ...inspection,
@@ -62,24 +94,39 @@ export default function InspectionModal({
         newDamage: inspection.newDamage || 'None detected.',
         damageClassification: inspection.damageClassification || (inspection.status === 'Damage Detected' ? 'New Damage Incurred' : 'Pre-existing Only'),
         driverAcknowledged: inspection.driverAcknowledged !== undefined ? inspection.driverAcknowledged : true,
-        time: inspection.time || '10:00 AM'
+        driverSignature: inspection.driverSignature || (inspection.driver && inspection.driver !== 'Unassigned' ? inspection.driver : ''),
+        inspector: inspection.inspector || defaultInspector,
+        time: inspection.time || '10:00 AM',
+        photos: Array.isArray(inspection.photos) ? inspection.photos : []
       });
     } else {
-      const defaultVehicle = (vehicles && vehicles[0]) || { name: 'Toyota Camry SE', plate: 'PR-2024-TC', rawMileage: 15200 };
-      const defaultDriver = (drivers && drivers[0]) || { name: 'Unassigned' };
-      const matchingRental = (rentals || []).find((r) => r.vehicleId === defaultVehicle?.id || (r.vehicle && defaultVehicle?.plate && r.vehicle.includes(defaultVehicle.plate)));
+      const defaultVehicle = (vehicles && vehicles[0]) || null;
+      const defaultVehicleName = defaultVehicle ? (defaultVehicle.name || `${defaultVehicle.make} ${defaultVehicle.model}`) : '';
+      const defaultPlate = defaultVehicle?.plate || '';
+      const openRentals = (rentals || []).filter((r) => !['Completed', 'Terminated'].includes(r.status));
+      const matchingRental = defaultVehicle
+        ? openRentals.find((r) => r.vehicleId === defaultVehicle.id || (r.vehicle && defaultPlate && r.vehicle.includes(defaultPlate)))
+        : null;
+
+      const resolvedDriver = defaultVehicle?.driver && defaultVehicle.driver !== 'Unassigned'
+        ? defaultVehicle.driver
+        : (matchingRental?.driver || 'Unassigned');
+      const resolvedMileage = defaultVehicle?.rawMileage !== undefined
+        ? defaultVehicle.rawMileage
+        : (defaultVehicle?.mileage ? parseInt(String(defaultVehicle.mileage).replace(/[^0-9]/g, ''), 10) || 0 : 0);
 
       setFormData({
         id: `INS-${Date.now()}`,
         inspectionNumber: `INSP-${Math.floor(1000 + Math.random() * 9000)}`,
         type: 'Check-out (Pickup)',
-        contractId: matchingRental?.id || (rentals && rentals[0]?.id) || 'N/A',
-        vehicle: defaultVehicle.name || `${defaultVehicle.make} ${defaultVehicle.model}`,
-        plate: defaultVehicle.plate || 'PR-FLEET',
-        driver: defaultVehicle.driver && defaultVehicle.driver !== 'Unassigned' ? defaultVehicle.driver : defaultDriver.name,
+        contractId: matchingRental?.id || 'N/A',
+        vehicle: defaultVehicleName,
+        vehicleId: defaultVehicle?.id || '',
+        plate: defaultPlate,
+        driver: resolvedDriver,
         date: new Date().toISOString().split('T')[0],
         time: '10:00 AM',
-        odometer: defaultVehicle.rawMileage !== undefined ? defaultVehicle.rawMileage : 15200,
+        odometer: resolvedMileage,
         fuelLevel: 100,
         exteriorCondition: 'Pristine / Clean',
         interiorCondition: 'Clean & Sanitized',
@@ -89,34 +136,38 @@ export default function InspectionModal({
         damageClassification: 'No Damage',
         existingDamage: 'No pre-existing damage recorded.',
         newDamage: 'None. Clean check-out handover.',
-        inspector: 'Marcus Brody (Fleet Tech)',
+        inspector: defaultInspector,
         status: 'Passed',
         notes: '',
-        driverSignature: defaultVehicle.driver && defaultVehicle.driver !== 'Unassigned' ? defaultVehicle.driver : defaultDriver.name,
+        driverSignature: resolvedDriver !== 'Unassigned' ? resolvedDriver : '',
         driverAcknowledged: true,
         photos: []
       });
     }
-  }, [inspection, isOpen, vehicles, drivers, rentals]);
+  }, [inspection, isOpen, vehicles, rentals, defaultInspector]);
 
   const handleVehicleChange = (vehicleName) => {
     const selected = (vehicles || []).find((v) => (v.name === vehicleName || `${v.make} ${v.model}` === vehicleName));
-    const matchingRental = (rentals || []).find((r) => r.vehicleId === selected?.id || (r.vehicle && selected?.plate && r.vehicle.includes(selected.plate)));
+    const openRentals = (rentals || []).filter((r) => !['Completed', 'Terminated'].includes(r.status));
+    const matchingRental = selected
+      ? openRentals.find((r) => r.vehicleId === selected.id || (r.vehicle && selected.plate && r.vehicle.includes(selected.plate)))
+      : null;
+
+    const nextDriver = selected?.driver && selected.driver !== 'Unassigned'
+      ? selected.driver
+      : (matchingRental?.driver || 'Unassigned');
 
     setFormData((prev) => ({
       ...prev,
       vehicle: vehicleName,
-      plate: selected?.plate || prev.plate,
+      vehicleId: selected?.id || '',
+      plate: selected?.plate || '',
       odometer: selected?.rawMileage !== undefined
         ? selected.rawMileage
         : (selected?.mileage ? parseInt(String(selected.mileage).replace(/[^0-9]/g, ''), 10) || prev.odometer : prev.odometer),
-      driver: selected?.driver && selected.driver !== 'Unassigned'
-        ? selected.driver
-        : (matchingRental?.driver || prev.driver),
-      driverSignature: selected?.driver && selected.driver !== 'Unassigned'
-        ? selected.driver
-        : (matchingRental?.driver || prev.driver),
-      contractId: matchingRental?.id || prev.contractId
+      driver: nextDriver,
+      driverSignature: nextDriver !== 'Unassigned' ? nextDriver : '',
+      contractId: matchingRental?.id || 'N/A'
     }));
   };
 
@@ -134,6 +185,29 @@ export default function InspectionModal({
     setNewPhotoUrl('');
   };
 
+  const handlePhotoFileUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    try {
+      const uploaded = await Promise.all(
+        files.map(async (file, idx) => ({
+          id: Date.now() + idx,
+          label: `${newPhotoLabel} (${file.name})`,
+          url: await compressImageToDataUrl(file)
+        }))
+      );
+      setFormData((prev) => ({
+        ...prev,
+        photos: [...prev.photos, ...uploaded]
+      }));
+    } catch (err) {
+      console.error('Photo upload processing failed:', err);
+      setSaveError('Failed to process selected image file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleRemovePhoto = (photoId) => {
     setFormData((prev) => ({
       ...prev,
@@ -141,17 +215,25 @@ export default function InspectionModal({
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onSave(formData);
-    onClose();
+    setSaveError('');
+    setIsSubmitting(true);
+    try {
+      await onSave(formData);
+      onClose();
+    } catch (err) {
+      setSaveError(err?.message || 'Failed to save inspection record to database.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={inspection ? 'Edit Inspection Record' : 'New Vehicle Handover Inspection'}
+      title={inspection && !inspection.isNew ? 'Edit Inspection Record' : 'New Vehicle Handover Inspection'}
       subtitle="Complete thorough check-in / check-out inspection, record fuel & odometer, baseline existing vs new damage, and driver sign-off"
       maxWidth="max-w-3xl"
     >
@@ -523,18 +605,30 @@ export default function InspectionModal({
                   type="text"
                   value={newPhotoUrl}
                   onChange={(e) => setNewPhotoUrl(e.target.value)}
-                  placeholder="Paste Image URL or simulated photo path..."
+                  placeholder="Optional: Paste Image URL (https://...)"
                   className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-blue-500"
                 />
 
                 <button
                   type="button"
                   onClick={handleAddPhoto}
-                  className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl flex items-center justify-center gap-1 shrink-0"
+                  className="px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl flex items-center justify-center gap-1 shrink-0 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Add Photo
+                  Add URL
                 </button>
+
+                <label className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  Upload Photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handlePhotoFileUpload}
+                    className="hidden"
+                  />
+                </label>
               </div>
 
               {/* Photos Grid Preview */}
@@ -605,6 +699,11 @@ export default function InspectionModal({
         </div>
 
         {/* Footer Actions */}
+        {saveError && (
+          <div className="mx-6 mb-2 p-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl">
+            {saveError}
+          </div>
+        )}
         <div className="px-6 py-4 bg-[#F8FAFC] border-t border-slate-100 flex items-center justify-end gap-3 shrink-0">
           <button
             type="button"
@@ -615,9 +714,10 @@ export default function InspectionModal({
           </button>
           <button
             type="submit"
-            className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-all cursor-pointer"
+            disabled={isSubmitting}
+            className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-all cursor-pointer disabled:opacity-60"
           >
-            Save Inspection Record
+            {isSubmitting ? 'Saving to Database...' : 'Save Inspection Record'}
           </button>
         </div>
       </form>

@@ -121,47 +121,74 @@ export function FleetProvider({ children }) {
     );
   }, []);
 
+  const refreshVehicles = useCallback(async () => {
+    try {
+      const vList = await vehiclesApi.getVehicles();
+      if (Array.isArray(vList)) setVehicles(vList);
+    } catch (err) {
+      console.error('Failed to refresh vehicles:', err);
+    }
+  }, []);
+
   // Helper: Add or update rental
-  const saveRental = useCallback((rentalData) => {
+  const saveRental = useCallback(async (rentalData) => {
+    const exists = rentals.some((r) => r.id === rentalData.id);
+    let saved = rentalData;
+    try {
+      saved = exists
+        ? await rentalsApi.updateRental(rentalData.id, rentalData)
+        : await rentalsApi.createRental(rentalData);
+    } catch (err) {
+      console.error('Failed to persist rental:', err);
+    }
+
     setRentals((prev) => {
-      const exists = prev.some((r) => r.id === rentalData.id);
-      if (exists) {
-        rentalsApi.updateRental(rentalData.id, rentalData).catch(console.error);
-        return prev.map((r) => (r.id === rentalData.id ? { ...r, ...rentalData } : r));
+      const stillExists = prev.some((r) => r.id === (saved?.id || rentalData.id));
+      if (stillExists) {
+        return prev.map((r) => (r.id === (saved?.id || rentalData.id) ? { ...r, ...saved } : r));
       }
-      rentalsApi.createRental(rentalData).catch(console.error);
-      return [rentalData, ...prev];
+      return [saved || rentalData, ...prev];
     });
+
+    await refreshVehicles();
 
     auditApi.appendAuditLog({
       action: 'Rental Agreement Saved',
       module: 'Rentals',
       details: `Rental contract ${rentalData.id || ''} saved for ${rentalData.customer || rentalData.driver || 'Driver'}`
     });
-  }, []);
+    return saved;
+  }, [rentals, refreshVehicles]);
 
-  const updateRental = useCallback((rentalId, patch) => {
-    setRentals((prev) =>
-      prev.map((r) => {
-        if (r.id === rentalId) {
-          const updated = { ...r, ...patch };
-          rentalsApi.updateRental(rentalId, updated).catch(console.error);
-          return updated;
-        }
-        return r;
-      })
-    );
-  }, []);
+  const updateRental = useCallback(async (rentalId, patch) => {
+    const current = rentals.find((r) => r.id === rentalId) || {};
+    const optimistic = { ...current, ...patch };
+    setRentals((prev) => prev.map((r) => (r.id === rentalId ? optimistic : r)));
 
-  const deleteRental = useCallback((rentalId) => {
+    let saved = optimistic;
+    try {
+      const apiSaved = await rentalsApi.updateRental(rentalId, optimistic);
+      if (apiSaved) {
+        saved = apiSaved;
+        setRentals((prev) => prev.map((r) => (r.id === rentalId ? { ...r, ...apiSaved } : r)));
+      }
+      await refreshVehicles();
+    } catch (err) {
+      console.error('Failed to update rental in database:', err);
+    }
+    return saved;
+  }, [rentals, refreshVehicles]);
+
+  const deleteRental = useCallback(async (rentalId) => {
     setRentals((prev) => prev.filter((r) => r.id !== rentalId));
-    rentalsApi.deleteRental(rentalId).catch(console.error);
+    await rentalsApi.deleteRental(rentalId).catch(console.error);
+    await refreshVehicles();
     auditApi.appendAuditLog({
       action: 'Rental Contract Removed',
       module: 'Rentals',
       details: `Rental contract ${rentalId} permanently removed from database.`
     });
-  }, []);
+  }, [refreshVehicles]);
 
   // Helper: Add inspection record (e.g. check-out pickup or check-in return)
   const addInspection = useCallback((inspectionData) => {
@@ -236,6 +263,7 @@ export function FleetProvider({ children }) {
       deleteRental,
       vehicles,
       setVehicles,
+      refreshVehicles,
       updateVehicleStatus,
       drivers,
       setDrivers,
@@ -260,6 +288,7 @@ export function FleetProvider({ children }) {
       saveRental,
       updateRental,
       deleteRental,
+      refreshVehicles,
       updateVehicleStatus,
       updateDriverVehicle,
       addInspection,
@@ -286,6 +315,7 @@ export function useFleet() {
       deleteRental: () => {},
       vehicles: initialVehicles,
       setVehicles: () => {},
+      refreshVehicles: async () => {},
       updateVehicleStatus: () => {},
       drivers: initialDrivers,
       setDrivers: () => {},

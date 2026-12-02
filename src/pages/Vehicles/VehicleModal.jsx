@@ -3,16 +3,17 @@ import { AlertCircle, Car, Shield, DollarSign, MapPin, User, FileText, Sparkles,
 import Modal from '../../components/common/Modal';
 import { FormInput, FormSelect, FormTextarea } from '../../components/forms/FormInputs';
 import { useFleet } from '../../context/FleetContext';
+import { settingsApi } from '../../api';
 import { isValidVin, isDuplicateVin } from '../../utils/validators';
 import { getCurrencySymbol } from '../../utils/formatters';
 
-const CONTROLLED_STATUSES = [
+const DEFAULT_VEHICLE_STATUSES = [
   'Available',
   'Reserved',
   'Rented',
   'Maintenance',
   'Unavailable',
-  'Sold/Retired',
+  'Sold / Retired',
 ];
 
 const VEHICLE_TYPES = ['Sedan', 'SUV', 'Truck', 'Electric', 'Luxury'];
@@ -53,9 +54,32 @@ export default function VehicleModal({
   onClose,
   onSave,
   vehicle = null,
+  vehicleStatuses = [],
 }) {
   const { vehicles, drivers } = useFleet();
   const isEditing = !!vehicle;
+  const [liveStatuses, setLiveStatuses] = useState(vehicleStatuses);
+
+  useEffect(() => {
+    if (Array.isArray(vehicleStatuses) && vehicleStatuses.length > 0) {
+      setLiveStatuses(vehicleStatuses);
+    }
+  }, [vehicleStatuses]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let isMounted = true;
+    settingsApi.getStatusesAndCategories()
+      .then((res) => {
+        if (isMounted && Array.isArray(res?.vehicleStatuses) && res.vehicleStatuses.length > 0) {
+          setLiveStatuses(res.vehicleStatuses);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen]);
 
   const defaultForm = {
     id: '',
@@ -90,23 +114,26 @@ export default function VehicleModal({
 
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (vehicle) {
       setFormData({
         ...defaultForm,
         ...vehicle,
         location: vehicle.location || vehicle.depotLocation || 'JFK Airport Fleet Hub',
         depotLocation: vehicle.depotLocation || vehicle.location || 'JFK Airport Fleet Hub',
-        purchaseDate: vehicle.purchaseDate ? vehicle.purchaseDate.split('T')[0] : new Date().toISOString().split('T')[0],
+        purchaseDate: vehicle.purchaseDate ? String(vehicle.purchaseDate).split('T')[0] : new Date().toISOString().split('T')[0],
         purchasePrice: vehicle.purchasePrice ?? '',
         lenderName: vehicle.lenderName ?? '',
         loanAmount: vehicle.loanAmount ?? '',
         monthlyPayment: vehicle.monthlyPayment ?? '',
         loanTermMonths: vehicle.loanTermMonths ?? '',
+        notes: vehicle.notes ?? '',
       });
       setErrors({});
-    } else if (isOpen) {
+    } else {
       // Auto-generate next unique ID
       const existingIds = (vehicles || []).map((v) => v.id).filter(Boolean);
       let nextNum = 1;
@@ -120,9 +147,9 @@ export default function VehicleModal({
       });
       setErrors({});
     }
-  }, [vehicle, isOpen, vehicles]);
+  }, [vehicle, isOpen]);
 
-  
+
   const handleGenerateVin = () => {
     const freshVin = generateUniqueVin(vehicles);
     setFormData((prev) => ({ ...prev, vin: freshVin }));
@@ -183,8 +210,13 @@ export default function VehicleModal({
       return updated;
     });
 
-    if (errors[name]) {
-      setErrors((prev) => ({ ...prev, [name]: null }));
+    if (errors[name] || errors.submit) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        delete next.submit;
+        return next;
+      });
     }
   };
 
@@ -237,9 +269,9 @@ export default function VehicleModal({
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!validate() || isSaving) return;
 
     // Build payload
     const payload = {
@@ -250,20 +282,47 @@ export default function VehicleModal({
       year: Number(formData.year) || 2024,
       purchasePrice: Number(formData.purchasePrice) || 0,
       dailyRate: Number(formData.dailyRate) || 65,
-      loanAmount: Number(formData.loanAmount) || 0,
-      monthlyPayment: Number(formData.monthlyPayment) || 0,
-      loanTermMonths: Number(formData.loanTermMonths) || 48,
+      loanAmount: formData.loanAmount === '' ? '' : Number(formData.loanAmount) || 0,
+      monthlyPayment: formData.monthlyPayment === '' ? '' : Number(formData.monthlyPayment) || 0,
+      loanTermMonths: formData.loanTermMonths === '' ? '' : Number(formData.loanTermMonths) || 48,
     };
 
-    onSave(payload);
-    onClose();
+    try {
+      setIsSaving(true);
+      await onSave(payload);
+      onClose();
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        submit: err?.message || 'Failed to save vehicle changes. Please verify your inputs and try again.',
+      }));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Compile driver options
+  const baseStatusNames = liveStatuses.length > 0
+    ? liveStatuses.map((s) => s.name).filter(Boolean)
+    : DEFAULT_VEHICLE_STATUSES;
+  const statusOptions = formData.status && !baseStatusNames.some((s) => s.toLowerCase() === String(formData.status).toLowerCase())
+    ? [...baseStatusNames, formData.status]
+    : baseStatusNames;
+
+  // Compile driver and location options (active drivers only)
   const driverOptions = [
     'Unassigned',
-    ...Array.from(new Set((drivers || []).map((d) => d.name).filter(Boolean))),
+    ...Array.from(
+      new Set(
+        (drivers || [])
+          .filter((d) => String(d.status || '').toLowerCase() === 'active')
+          .map((d) => d.name)
+          .filter(Boolean)
+      )
+    ),
   ];
+  const locationOptions = formData.location && !FLEET_LOCATIONS.includes(formData.location)
+    ? [formData.location, ...FLEET_LOCATIONS]
+    : FLEET_LOCATIONS;
 
   return (
     <Modal
@@ -303,6 +362,7 @@ export default function VehicleModal({
                 value={formData.id}
                 onChange={handleChange}
                 placeholder="e.g. VEH-001"
+                disabled={isEditing}
                 required
               />
               {errors.id && <p className="text-[11px] text-rose-600 font-semibold mt-1">{errors.id}</p>}
@@ -330,9 +390,8 @@ export default function VehicleModal({
                 onChange={handleChange}
                 placeholder="e.g. 4T1B11HK8RU918273"
                 maxLength={17}
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono uppercase transition-all focus:outline-none focus:ring-2 focus:ring-[#075EE8] ${
-                  errors.vin ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 bg-white'
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono uppercase transition-all focus:outline-none focus:ring-2 focus:ring-[#075EE8] ${errors.vin ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 bg-white'
+                  }`}
                 required
               />
               {errors.vin && <p className="text-[11px] text-rose-600 font-semibold mt-1">{errors.vin}</p>}
@@ -383,8 +442,8 @@ export default function VehicleModal({
                 type="number"
                 value={formData.year}
                 onChange={handleChange}
-                min={2000}
-                max={2030}
+                min={1980}
+                max={2035}
                 required
               />
             </div>
@@ -426,6 +485,7 @@ export default function VehicleModal({
               value={formData.dailyRate}
               onChange={handleChange}
               min={1}
+              step="any"
               required
             />
           </div>
@@ -457,6 +517,7 @@ export default function VehicleModal({
                 value={formData.purchasePrice}
                 onChange={handleChange}
                 min={1}
+                step="any"
                 required
               />
               {errors.purchasePrice && (
@@ -532,7 +593,7 @@ export default function VehicleModal({
                 name="status"
                 value={formData.status}
                 onChange={handleChange}
-                options={CONTROLLED_STATUSES}
+                options={statusOptions}
                 required
               />
               <p className="text-[10px] text-slate-400 mt-1">Controlled enterprise status</p>
@@ -545,7 +606,7 @@ export default function VehicleModal({
                 name="location"
                 value={formData.location}
                 onChange={handleChange}
-                options={FLEET_LOCATIONS}
+                options={locationOptions}
                 required
               />
             </div>
@@ -558,6 +619,7 @@ export default function VehicleModal({
                 value={formData.driver}
                 onChange={handleChange}
                 options={driverOptions}
+                placeholder=""
               />
               <p className="text-[10px] text-slate-400 mt-1">
                 Reassigning preserves previous audit history
@@ -623,10 +685,17 @@ export default function VehicleModal({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-[#075EE8] hover:bg-[#0650C7] text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+              disabled={isSaving}
+              className="px-6 py-2.5 rounded-xl bg-[#075EE8] hover:bg-[#0650C7] text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
             >
               <Car className="w-4 h-4" />
-              <span>{isEditing ? 'Save Vehicle Changes' : 'Create Fleet Vehicle'}</span>
+              <span>
+                {isSaving
+                  ? 'Saving...'
+                  : isEditing
+                  ? 'Save Vehicle Changes'
+                  : 'Create Fleet Vehicle'}
+              </span>
             </button>
           </div>
         </div>
