@@ -24,7 +24,7 @@ export default function ReverseTransactionModal({
     if (activeRole?.fullName) {
       return `${activeRole.fullName} (${activeRole.title || activeRole.name})`;
     }
-    return 'Marcus Brody (Owner & Managing Director)';
+    return 'Authorized Officer';
   };
 
   const [reason, setReason] = useState('');

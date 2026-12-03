@@ -27,7 +27,7 @@ export default function RentalAgreementModal({
 }) {
   const { resolveVehicle, resolveDriver, updateRental, setRentals } = useFleet();
   const { activeRole } = useRole();
-  const repName = activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Marcus Brody (Owner & Managing Director)';
+  const repName = activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Authorized Fleet Representative';
 
   const isAlreadySigned = rental?.agreementStatus === 'Signed';
 

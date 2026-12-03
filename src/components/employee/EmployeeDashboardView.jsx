@@ -16,10 +16,47 @@ import {
   FileCheck
 } from 'lucide-react';
 import { useRole } from '../../context/RoleContext';
+import { useFleet } from '../../context/FleetContext';
 import StatusBadge from '../common/StatusBadge';
 
 export default function EmployeeDashboardView({ onNavigate }) {
   const { activeRole, paperworkData } = useRole();
+  const { vehicles, drivers, rentals, inspections } = useFleet();
+
+  const currentUser = (() => {
+    try {
+      const raw = localStorage.getItem('primeroute_current_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const empEmail = (currentUser?.email || paperworkData?.personal?.email || activeRole?.email || '').toLowerCase();
+  const empName = (currentUser?.name || activeRole?.fullName || '').trim();
+  const matchedDriver = drivers.find(
+    (d) =>
+      (empEmail && (d.email || '').toLowerCase() === empEmail) ||
+      (empName && (d.name || '').toLowerCase() === empName.toLowerCase())
+  ) || null;
+
+  const activeRental = rentals.find(
+    (r) =>
+      String(r.status || '').toLowerCase() === 'active' &&
+      matchedDriver &&
+      (String(r.driverId) === String(matchedDriver.id) || (r.driver || '').toLowerCase() === (matchedDriver.name || '').toLowerCase())
+  ) || null;
+
+  const assignedVehicle = activeRental
+    ? vehicles.find((v) => String(v.id) === String(activeRental.vehicleId) || v.plate === activeRental.plate)
+    : vehicles.find((v) => matchedDriver && (v.driver || '').toLowerCase() === (matchedDriver.name || '').toLowerCase()) || null;
+
+  const myInspectionsCount = matchedDriver
+    ? inspections.filter((i) => (i.driver || '').toLowerCase() === (matchedDriver.name || '').toLowerCase()).length
+    : inspections.length;
+
+  const empIdLabel = paperworkData?.employment?.employeeId || (currentUser?.id ? `USR-${currentUser.id}` : '—');
+  const deptLabel = paperworkData?.employment?.department || activeRole?.title || 'Fleet Operations';
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -62,7 +99,7 @@ export default function EmployeeDashboardView({ onNavigate }) {
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Employee ID: <strong className="text-slate-700 font-mono">PR-EMP-2026</strong> • Department: Fleet Operations • Depot: New York HQ
+              Account ID: <strong className="text-slate-700 font-mono">{empIdLabel}</strong> • Role: {deptLabel}
             </p>
           </div>
         </div>
@@ -118,76 +155,94 @@ export default function EmployeeDashboardView({ onNavigate }) {
               <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">Current Assignment</span>
               <h3 className="text-lg font-bold text-[#0A1E42] mt-0.5">Assigned Fleet Vehicle</h3>
             </div>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Active Assignment
+            <span className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 ${
+              assignedVehicle
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${assignedVehicle ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+              {assignedVehicle ? 'Active Assignment' : 'No Active Assignment'}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100">
-            <div className="sm:col-span-1">
-              <img
-                src="https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=400&auto=format&fit=crop&q=80"
-                alt="Ford Transit 250"
-                onError={(e) => { e.currentTarget.src = '/placeholders/vehicle-default.svg'; }}
-                className="w-full h-32 rounded-xl object-cover shadow-xs"
-              />
-            </div>
-            <div className="sm:col-span-2 space-y-2">
-              <div className="flex items-baseline justify-between">
-                <h4 className="text-base font-bold text-[#0A1E42]">2024 Ford Transit 250 High Roof</h4>
-                <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-xs font-bold text-slate-700">
-                  PR-6502
-                </span>
+          {assignedVehicle ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100">
+              <div className="sm:col-span-1">
+                <img
+                  src={assignedVehicle.image || '/placeholders/vehicle-default.svg'}
+                  alt={assignedVehicle.name}
+                  onError={(e) => { e.currentTarget.src = '/placeholders/vehicle-default.svg'; }}
+                  className="w-full h-32 rounded-xl object-cover shadow-xs"
+                />
               </div>
-              <p className="text-xs text-slate-500">VIN: 1FTBR1Y88PKA98231 • Type: Cargo Van</p>
+              <div className="sm:col-span-2 space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <h4 className="text-base font-bold text-[#0A1E42]">
+                    {assignedVehicle.year ? `${assignedVehicle.year} ` : ''}{assignedVehicle.name}
+                  </h4>
+                  <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-xs font-bold text-slate-700">
+                    {assignedVehicle.plate || '—'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500">
+                  VIN: {assignedVehicle.vin || '—'} • Type: {assignedVehicle.type || 'Fleet Unit'}
+                </p>
 
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-xs">
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Odometer</span>
-                  <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
-                    <Gauge className="w-3.5 h-3.5 text-blue-600" />
-                    24,850 mi
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Fuel Level</span>
-                  <span className="font-bold text-emerald-700 flex items-center gap-1 mt-0.5">
-                    <Fuel className="w-3.5 h-3.5 text-emerald-600" />
-                    85% Full
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Next Service</span>
-                  <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
-                    <Calendar className="w-3.5 h-3.5 text-amber-500" />
-                    Nov 28
-                  </span>
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-xs">
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Odometer</span>
+                    <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                      <Gauge className="w-3.5 h-3.5 text-blue-600" />
+                      {assignedVehicle.mileage || '0 mi'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Fuel Type</span>
+                    <span className="font-bold text-emerald-700 flex items-center gap-1 mt-0.5">
+                      <Fuel className="w-3.5 h-3.5 text-emerald-600" />
+                      {assignedVehicle.fuel || 'Gasoline'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Hub / Depot</span>
+                    <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5 truncate">
+                      <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      {assignedVehicle.depotLocation || assignedVehicle.location || 'Unassigned'}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-100 text-center space-y-1">
+              <CarFront className="w-8 h-8 text-slate-400 mx-auto" />
+              <p className="text-xs font-bold text-[#0A1E42]">No Fleet Vehicle Currently Assigned</p>
+              <p className="text-[11px] text-slate-500">
+                When dispatch assigns an active rental or fleet unit to {empName || 'your account'}, live details will appear here automatically.
+              </p>
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-2">
             <div className="text-xs text-slate-500 flex items-center gap-2">
               <MapPin className="w-3.5 h-3.5 text-slate-400" />
-              Depot: Bay 4, New York Central Hub
+              Depot: {assignedVehicle?.depotLocation || assignedVehicle?.location || 'Assigned Upon Dispatch'}
             </div>
             <button
               onClick={() => onNavigate('inspections')}
-              className="text-xs font-bold text-[#075EE8] hover:underline flex items-center gap-1"
+              className="text-xs font-bold text-[#075EE8] hover:underline flex items-center gap-1 cursor-pointer"
             >
               Start Pre-Trip Inspection →
             </button>
           </div>
         </div>
 
-        {/* Quick Driver KPIs & Safety */}
+        {/* Live Account & Fleet Summary */}
         <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-[0_2px_10px_rgba(7,29,73,0.03)] space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 className="text-base font-bold text-[#0A1E42]">Performance Summary</h3>
+            <h3 className="text-base font-bold text-[#0A1E42]">Live Operations Summary</h3>
             <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-              Good Standing
+              DB Synced
             </span>
           </div>
 
@@ -198,11 +253,11 @@ export default function EmployeeDashboardView({ onNavigate }) {
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-[#0A1E42]">Safety Score</p>
-                  <p className="text-[11px] text-slate-500">Based on telemetry</p>
+                  <p className="text-xs font-bold text-[#0A1E42]">Onboarding Status</p>
+                  <p className="text-[11px] text-slate-500">Paperwork verification</p>
                 </div>
               </div>
-              <span className="text-base font-black text-blue-600 font-mono">98/100</span>
+              <span className="text-xs font-black text-blue-600">{paperworkData.status || 'Not Started'}</span>
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -211,11 +266,13 @@ export default function EmployeeDashboardView({ onNavigate }) {
                   <CarFront className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-[#0A1E42]">Trips Completed</p>
-                  <p className="text-[11px] text-slate-500">This Month</p>
+                  <p className="text-xs font-bold text-[#0A1E42]">Fleet Units Available</p>
+                  <p className="text-[11px] text-slate-500">Live MySQL registry</p>
                 </div>
               </div>
-              <span className="text-base font-black text-slate-800 font-mono">42</span>
+              <span className="text-base font-black text-slate-800 font-mono">
+                {vehicles.filter((v) => v.status === 'Available').length}
+              </span>
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -224,17 +281,17 @@ export default function EmployeeDashboardView({ onNavigate }) {
                   <Clock className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-[#0A1E42]">Hours Logged</p>
-                  <p className="text-[11px] text-slate-500">Current Cycle</p>
+                  <p className="text-xs font-bold text-[#0A1E42]">Recorded Inspections</p>
+                  <p className="text-[11px] text-slate-500">Logged in database</p>
                 </div>
               </div>
-              <span className="text-base font-black text-slate-800 font-mono">148 hrs</span>
+              <span className="text-base font-black text-slate-800 font-mono">{myInspectionsCount}</span>
             </div>
           </div>
 
           <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100 text-xs text-slate-600">
-            <strong className="text-[#075EE8] block mb-0.5">Assigned Dispatcher:</strong>
-            Marcus Vance (+1 555-019-3321) • Available 24/7 on channel #3
+            <strong className="text-[#075EE8] block mb-0.5">Operations Manager:</strong>
+            {paperworkData?.employment?.assignedManager || 'Fleet Operations Administration'}
           </div>
         </div>
       </div>

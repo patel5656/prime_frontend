@@ -49,10 +49,10 @@ export default function Header({
     }
   };
   const [adminProfile, setAdminProfile] = useState(() => ({
-    name: activeRole?.fullName || 'Marcus Brody',
-    email: activeRole?.email || 'marcus.brody@primeroute.io',
-    phone: '+1 (555) 019-2834',
-    location: 'HQ - New York Depot',
+    name: activeRole?.fullName || 'Fleet Administrator',
+    email: activeRole?.email || '',
+    phone: '',
+    location: 'Fleet Operations HQ',
   }));
 
   useEffect(() => {

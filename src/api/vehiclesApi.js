@@ -33,6 +33,18 @@ export const vehiclesApi = {
     return json.data;
   },
 
+  async getVehicleDetails(id) {
+    const res = await fetch(`${API_BASE_URL}/vehicles/${encodeURIComponent(id)}/details`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json?.error?.message || `Failed to fetch details for vehicle "${id}"`);
+    }
+    return json.data;
+  },
+
   async createVehicle(vehicleData) {
     const res = await fetch(`${API_BASE_URL}/vehicles`, {
       method: 'POST',
@@ -67,6 +79,23 @@ export const vehiclesApi = {
     const json = await res.json();
     if (!res.ok || !json.success) {
       throw new Error(json?.error?.message || 'Failed to delete vehicle');
+    }
+    return json.data;
+  },
+
+  async uploadVehicleImage(file) {
+    const token = localStorage.getItem('primeroute_access_token');
+    const body = new FormData();
+    body.append('file', file);
+
+    const res = await fetch(`${API_BASE_URL}/vehicles/image`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success || !json.data?.fileUrl) {
+      throw new Error(json?.error?.message || 'Failed to upload vehicle photo');
     }
     return json.data;
   }

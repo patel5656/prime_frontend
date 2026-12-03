@@ -29,6 +29,7 @@ import StatCard from '../../components/common/StatCard';
 import SearchBar from '../../components/common/SearchBar';
 import FilterDropdown from '../../components/common/FilterDropdown';
 import StatusBadge from '../../components/common/StatusBadge';
+import DriverAvatar from '../../components/common/DriverAvatar';
 import Pagination from '../../components/common/Pagination';
 import EmptyState from '../../components/common/EmptyState';
 import DriverModal from './DriverModal';
@@ -440,8 +441,7 @@ export default function DriversPage() {
           iconBg="bg-blue-50/90 border border-blue-100"
           badge="Verified CDL"
           badgeColor="bg-blue-50 text-[#075EE8] border-blue-200/80"
-          subtitle="Certified Roster"
-          change="+3 this month"
+          subtitle="Live MySQL Driver Roster"
           progress={100}
           progressColor="bg-[#075EE8]"
         />
@@ -644,14 +644,7 @@ export default function DriversPage() {
                         {/* Driver */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <img
-                              src={driver.avatar}
-                              alt={driver.name}
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none';
-                              }}
-                              className="w-10 h-10 rounded-full object-cover ring-2 ring-slate-100 shrink-0"
-                            />
+                            <DriverAvatar src={driver.avatar} name={driver.name} sizeClass="w-10 h-10 text-xs" />
                             <div>
                               <p
                                 onClick={() => setViewingDriver(driver)}

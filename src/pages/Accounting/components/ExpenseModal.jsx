@@ -50,10 +50,10 @@ const PAYMENT_METHODS = [
 ];
 
 const APPROVERS = [
-  'Michael Chang (Financial Controller)',
-  'Marcus Brody (Owner & Managing Director)',
-  'Elena Vance (Operations Director)',
-  'Tom Gallagher (Fleet & Service Lead)',
+  'Authorized Owner / Managing Director',
+  'Financial Controller',
+  'Operations Director',
+  'Fleet & Service Lead',
 ];
 
 export default function ExpenseModal({
@@ -67,7 +67,7 @@ export default function ExpenseModal({
   currentUser
 }) {
   const { activeRole } = useRole();
-  const activeUserName = currentUser?.name || (activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Marcus Brody (Owner)');
+  const activeUserName = currentUser?.name || (activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Authorized Officer');
 
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],

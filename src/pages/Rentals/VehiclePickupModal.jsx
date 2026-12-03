@@ -17,7 +17,7 @@ export default function VehiclePickupModal({
 }) {
   const { vehicles, drivers, rentals, updateVehicleStatus, updateDriverVehicle, saveRental, addInspection } = useFleet();
   const { activeRole } = useRole();
-  const currentInspector = activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Marcus Brody (Owner & Managing Director)';
+  const currentInspector = activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Authorized Officer';
 
   // Filter available vehicles only
   const availableVehicles = useMemo(() => {

@@ -33,6 +33,18 @@ export const driversApi = {
     return json.data;
   },
 
+  async getDriverDetails(id) {
+    const res = await fetch(`${API_BASE_URL}/drivers/${encodeURIComponent(id)}/details`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json?.error?.message || `Failed to load details for driver "${id}"`);
+    }
+    return json.data;
+  },
+
   async createDriver(driverData) {
     const res = await fetch(`${API_BASE_URL}/drivers`, {
       method: 'POST',
@@ -67,6 +79,23 @@ export const driversApi = {
     const json = await res.json();
     if (!res.ok || !json.success) {
       throw new Error(json?.error?.message || 'Failed to delete driver');
+    }
+    return json.data;
+  },
+
+  async uploadDriverAvatar(file) {
+    const token = localStorage.getItem('primeroute_access_token');
+    const body = new FormData();
+    body.append('file', file);
+
+    const res = await fetch(`${API_BASE_URL}/drivers/avatar`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success || !json.data?.fileUrl) {
+      throw new Error(json?.error?.message || 'Failed to upload driver photo');
     }
     return json.data;
   }

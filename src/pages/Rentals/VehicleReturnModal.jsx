@@ -22,7 +22,7 @@ export default function VehicleReturnModal({
 }) {
   const { resolveVehicle, resolveDriver, updateVehicleStatus, updateDriverVehicle, updateRental, addInspection } = useFleet();
   const { activeRole } = useRole();
-  const currentInspector = activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Marcus Brody (Owner & Managing Director)';
+  const currentInspector = activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Authorized Officer';
 
   const isCompleted = rental?.status === 'Completed' || isViewOnly;
 

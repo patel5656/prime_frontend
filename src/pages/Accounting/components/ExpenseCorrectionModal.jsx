@@ -13,7 +13,7 @@ export default function ExpenseCorrectionModal({
   currentUser
 }) {
   const { activeRole } = useRole();
-  const activeAuditor = currentUser?.name || (activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Marcus Brody (Owner)');
+  const activeAuditor = currentUser?.name || (activeRole?.fullName ? `${activeRole.fullName} (${activeRole.title || activeRole.name})` : 'Authorized Officer');
   const [formData, setFormData] = useState({
     amount: '',
     category: '',

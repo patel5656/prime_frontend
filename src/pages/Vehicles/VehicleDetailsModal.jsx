@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Car,
   Calendar,
@@ -23,19 +23,45 @@ import {
   Edit2,
   HelpCircle,
   ExternalLink,
+  Loader2,
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import Can from '../../auth/Can';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import {
-  getVehicleRentals,
-  getVehicleDriverHistory,
-  getVehicleMaintenance,
-  getVehicleDocuments,
-  getVehicleExpenses,
-  getVehicleProfitability,
-} from './vehicleDataHelpers';
+import { vehiclesApi } from '../../api/vehiclesApi';
+import { documentsApi } from '../../api/documentsApi';
+
+const EMPTY_PROFITABILITY = {
+  revenueMtd: 0,
+  revenueLifetime: 0,
+  operatingExpensesMtd: 0,
+  operatingExpensesLifetime: 0,
+  insuranceCostMtd: 0,
+  insuranceCostLifetime: 0,
+  maintenanceCostMtd: 0,
+  maintenanceCostLifetime: 0,
+  repairsCostMtd: 0,
+  repairsCostLifetime: 0,
+  financingCostMtd: 0,
+  financingCostLifetime: 0,
+  depreciationCostMtd: 0,
+  depreciationCostLifetime: 0,
+  rentalDaysMtd: 0,
+  downtimeDaysMtd: 0,
+  rentalDaysLifetime: 0,
+  downtimeDaysLifetime: 0,
+  revenuePerRentalDay: 0,
+  costPerRentalDay: 0,
+  cashFlowMtd: 0,
+  cashFlowLifetime: 0,
+  operatingProfitMtd: 0,
+  operatingProfitLifetime: 0,
+  accountingProfitMtd: 0,
+  accountingProfitLifetime: 0,
+  roi: 0,
+  utilizationRate: 0,
+};
 
 export default function VehicleDetailsModal({
   isOpen,
@@ -47,16 +73,82 @@ export default function VehicleDetailsModal({
 }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [activeDocPreview, setActiveDocPreview] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [details, setDetails] = useState(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [detailsError, setDetailsError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen || !vehicle) return;
+    let isCancelled = false;
+    setActiveTab('overview');
+    setDetails(null);
+    setDetailsError('');
+    setLoadingDetails(true);
+
+    vehiclesApi.getVehicleDetails(vehicle.dbId || vehicle.id)
+      .then((data) => {
+        if (!isCancelled) {
+          setDetails(data);
+        }
+      })
+      .catch((err) => {
+        if (!isCancelled) {
+          setDetailsError(err.message || 'Failed to load live vehicle details from database');
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) setLoadingDetails(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isOpen, vehicle?.dbId, vehicle?.id]);
+
+  useEffect(() => {
+    if (!activeDocPreview?.rawId) {
+      setPreviewUrl('');
+      return;
+    }
+    let objectUrl = '';
+    let isCancelled = false;
+    setPreviewLoading(true);
+    documentsApi.fetchDocumentBlob(activeDocPreview.rawId)
+      .then(({ blob }) => {
+        if (isCancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPreviewUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!isCancelled) setPreviewUrl('');
+      })
+      .finally(() => {
+        if (!isCancelled) setPreviewLoading(false);
+      });
+    return () => {
+      isCancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [activeDocPreview?.rawId]);
 
   if (!isOpen || !vehicle) return null;
 
-  // Retrieve calculated helper models for this specific vehicle
-  const rentals = getVehicleRentals(vehicle);
-  const driverHistory = getVehicleDriverHistory(vehicle);
-  const maintenanceRecords = getVehicleMaintenance(vehicle);
-  const documents = getVehicleDocuments(vehicle);
-  const expensesData = getVehicleExpenses(vehicle);
-  const profitability = getVehicleProfitability(vehicle);
+  const displayVehicle = details?.vehicle || vehicle;
+  const compliance = details?.compliance || {
+    policyNumber: '',
+    insurerName: '',
+    insuranceExpiry: displayVehicle.insuranceExpiry || '',
+    registrationExpiry: displayVehicle.registrationExpiry || '',
+    hasActivePolicy: false,
+  };
+  const rentals = details?.rentals || [];
+  const driverHistory = details?.driverHistory || [];
+  const maintenanceRecords = details?.maintenanceRecords || [];
+  const documents = details?.documents || [];
+  const expensesData = details?.expenses || { totalExpenses: 0, items: [] };
+  const profitability = details?.profitability || EMPTY_PROFITABILITY;
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: Car },
@@ -72,8 +164,8 @@ export default function VehicleDetailsModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={vehicle.name}
-      subtitle={`ID: ${vehicle.id} • Plate: ${vehicle.plate} • VIN: ${vehicle.vin || 'N/A'}`}
+      title={displayVehicle.name}
+      subtitle={`ID: ${displayVehicle.id} • Plate: ${displayVehicle.plate || '—'} • VIN: ${displayVehicle.vin || '—'}`}
       maxWidth="max-w-5xl"
     >
       <div className="space-y-5">
@@ -81,8 +173,8 @@ export default function VehicleDetailsModal({
         <div className="bg-gradient-to-r from-[#071D49] via-[#0A2763] to-[#0D3685] rounded-2xl p-4 sm:p-5 text-white flex flex-col md:flex-row items-center justify-between gap-4 relative overflow-hidden shadow-md">
           <div className="flex flex-col sm:flex-row items-center gap-4 z-10 w-full md:w-auto">
             <img
-              src={vehicle.image}
-              alt={vehicle.name}
+              src={displayVehicle.image}
+              alt={displayVehicle.name}
               onError={(e) => {
                 e.currentTarget.src = '/placeholders/vehicle-default.svg';
               }}
@@ -90,17 +182,17 @@ export default function VehicleDetailsModal({
             />
             <div className="text-center sm:text-left min-w-0">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1.5">
-                <StatusBadge status={vehicle.status} />
+                <StatusBadge status={displayVehicle.status} />
                 <span className="text-xs bg-white/10 px-2.5 py-0.5 rounded-full font-medium text-blue-100">
-                  {vehicle.type || 'Sedan'}
+                  {displayVehicle.type || 'Sedan'}
                 </span>
                 <span className="text-xs bg-white/10 px-2.5 py-0.5 rounded-full font-mono text-blue-200">
-                  {vehicle.plate}
+                  {displayVehicle.plate || '—'}
                 </span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-white truncate">{vehicle.name}</h2>
+              <h2 className="text-xl sm:text-2xl font-black text-white truncate">{displayVehicle.name}</h2>
               <p className="text-slate-300 text-xs mt-0.5">
-                {vehicle.year} • {vehicle.make} {vehicle.model} • Color: {vehicle.color || 'Standard'}
+                {displayVehicle.year || '—'} • {displayVehicle.make} {displayVehicle.model}{displayVehicle.color ? ` • Color: ${displayVehicle.color}` : ''}
               </p>
             </div>
           </div>
@@ -112,7 +204,7 @@ export default function VehicleDetailsModal({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onEdit(vehicle);
+                  onEdit(displayVehicle);
                 }}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20 cursor-pointer"
               >
@@ -125,7 +217,7 @@ export default function VehicleDetailsModal({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onArchive(vehicle);
+                  onArchive(displayVehicle);
                 }}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-bold transition-all border border-amber-400/30 cursor-pointer"
               >
@@ -139,7 +231,7 @@ export default function VehicleDetailsModal({
                   type="button"
                   onClick={() => {
                     onClose();
-                    onDelete(vehicle);
+                    onDelete(displayVehicle);
                   }}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-xs font-bold transition-all border border-rose-400/30 cursor-pointer"
                   title="Remove vehicle from fleet"
@@ -184,6 +276,20 @@ export default function VehicleDetailsModal({
           })}
         </div>
 
+        {loadingDetails && (
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#075EE8] bg-blue-50/70 border border-blue-200 rounded-xl px-3.5 py-2.5">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>Loading live vehicle history, expenses, documents, and P&amp;L from MySQL database...</span>
+          </div>
+        )}
+
+        {detailsError && (
+          <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{detailsError}</span>
+          </div>
+        )}
+
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-5 animate-fade-in">
@@ -193,29 +299,31 @@ export default function VehicleDetailsModal({
                 <div className="flex items-center gap-1.5 text-slate-400 text-xs font-medium mb-1">
                   <Gauge className="w-4 h-4 text-[#075EE8]" /> Odometer
                 </div>
-                <p className="text-base font-bold text-[#0A1E42]">{vehicle.mileage || '18,500 mi'}</p>
+                <p className="text-base font-bold text-[#0A1E42]">{displayVehicle.mileage || '0 mi'}</p>
               </div>
 
               <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
                 <div className="flex items-center gap-1.5 text-slate-400 text-xs font-medium mb-1">
                   <DollarSign className="w-4 h-4 text-emerald-600" /> Daily Rate
                 </div>
-                <p className="text-base font-bold text-[#0A1E42]">{formatCurrency(vehicle.dailyRate || 65)}/day</p>
+                <p className="text-base font-bold text-[#0A1E42]">
+                  {displayVehicle.dailyRate ? `${formatCurrency(displayVehicle.dailyRate)}/day` : 'Not set'}
+                </p>
               </div>
 
               <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
                 <div className="flex items-center gap-1.5 text-slate-400 text-xs font-medium mb-1">
                   <User className="w-4 h-4 text-purple-600" /> Current Driver
                 </div>
-                <p className="text-sm font-bold text-[#0A1E42] truncate">{vehicle.driver || 'Unassigned'}</p>
+                <p className="text-sm font-bold text-[#0A1E42] truncate">{displayVehicle.driver || 'Unassigned'}</p>
               </div>
 
               <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
                 <div className="flex items-center gap-1.5 text-slate-400 text-xs font-medium mb-1">
-                  <Shield className="w-4 h-4 text-indigo-600" /> Telematics
+                  <Shield className="w-4 h-4 text-indigo-600" /> Asset Registry
                 </div>
-                <p className="text-sm font-bold text-emerald-600 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> Live Online
+                <p className="text-sm font-bold text-slate-700 flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" /> {displayVehicle.status || 'Synced'}
                 </p>
               </div>
             </div>
@@ -230,31 +338,31 @@ export default function VehicleDetailsModal({
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Unique Fleet ID:</span>
-                    <span className="font-mono font-bold text-[#0A1E42]">{vehicle.id}</span>
+                    <span className="font-mono font-bold text-[#0A1E42]">{displayVehicle.id}</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">VIN Number:</span>
-                    <span className="font-mono font-semibold text-slate-700">{vehicle.vin || '4T1B11HK5JU192831'}</span>
+                    <span className="font-mono font-semibold text-slate-700">{displayVehicle.vin || '—'}</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">License Plate:</span>
                     <span className="font-mono font-bold bg-slate-100 px-2 py-0.5 rounded text-slate-700">
-                      {vehicle.plate}
+                      {displayVehicle.plate || '—'}
                     </span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Fuel &amp; Transmission:</span>
                     <span className="font-medium text-slate-800">
-                      {vehicle.fuel || 'Gasoline'} • {vehicle.transmission || 'Automatic'}
+                      {displayVehicle.fuel || 'Gasoline'} • {displayVehicle.transmission || 'Automatic'}
                     </span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Body Type / Category:</span>
-                    <span className="font-medium text-slate-800">{vehicle.type || 'Sedan'}</span>
+                    <span className="font-medium text-slate-800">{displayVehicle.type || 'Sedan'}</span>
                   </div>
                   <div className="flex justify-between py-1">
                     <span className="text-slate-500">Operational Depot Hub:</span>
-                    <span className="font-medium text-slate-800">{vehicle.depotLocation || vehicle.location || 'JFK Airport Fleet Hub'}</span>
+                    <span className="font-medium text-slate-800">{displayVehicle.depotLocation || displayVehicle.location || 'Unassigned'}</span>
                   </div>
                 </div>
               </div>
@@ -267,28 +375,34 @@ export default function VehicleDetailsModal({
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Purchase Date:</span>
-                    <span className="font-medium text-slate-800">{vehicle.purchaseDate || '2024-01-15'}</span>
+                    <span className="font-medium text-slate-800">{displayVehicle.purchaseDate || '—'}</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Purchase Price:</span>
-                    <span className="font-bold text-[#0A1E42]">{formatCurrency(vehicle.purchasePrice || 28500)}</span>
+                    <span className="font-bold text-[#0A1E42]">
+                      {displayVehicle.purchasePrice ? formatCurrency(displayVehicle.purchasePrice) : '—'}
+                    </span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Financing Structure:</span>
-                    <span className="font-medium text-slate-800">{vehicle.financingType || 'Financed (Bank Loan)'}</span>
+                    <span className="font-medium text-slate-800">{displayVehicle.financingType || 'Not specified'}</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Lender / Institution:</span>
-                    <span className="font-medium text-slate-800">{vehicle.lenderName || 'Chase Commercial Fleet Financing'}</span>
+                    <span className="font-medium text-slate-800">{displayVehicle.lenderName || '—'}</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-500">Loan Amount:</span>
-                    <span className="font-semibold text-slate-800">{formatCurrency(vehicle.loanAmount || 24000)}</span>
+                    <span className="font-semibold text-slate-800">
+                      {displayVehicle.loanAmount ? formatCurrency(displayVehicle.loanAmount) : '—'}
+                    </span>
                   </div>
                   <div className="flex justify-between py-1">
                     <span className="text-slate-500">Monthly Debt Service:</span>
                     <span className="font-bold text-emerald-700">
-                      ${vehicle.monthlyPayment || 460}/mo ({vehicle.loanTermMonths || 48} mo term)
+                      {displayVehicle.monthlyPayment
+                        ? `${formatCurrency(displayVehicle.monthlyPayment)}/mo${displayVehicle.loanTermMonths ? ` (${displayVehicle.loanTermMonths} mo term)` : ''}`
+                        : '—'}
                     </span>
                   </div>
                 </div>
@@ -302,12 +416,23 @@ export default function VehicleDetailsModal({
                 <div>
                   <p className="font-bold text-[#0A1E42]">Compliance &amp; Insurance Expiration Tracking</p>
                   <p className="text-slate-500 text-[11px]">
-                    Insurance Policy #TRV-8821: <strong className="text-slate-800">{vehicle.insuranceExpiry || '2025-11-30'}</strong> • DMV Reg: <strong className="text-slate-800">{vehicle.registrationExpiry || '2025-10-31'}</strong>
+                    {compliance.policyNumber
+                      ? `Policy #${compliance.policyNumber}${compliance.insurerName ? ` (${compliance.insurerName})` : ''}: `
+                      : 'Insurance Expiry: '}
+                    <strong className="text-slate-800">{compliance.insuranceExpiry || 'Not set'}</strong>
+                    {' '}• DMV Reg:{' '}
+                    <strong className="text-slate-800">{compliance.registrationExpiry || 'Not set'}</strong>
                   </p>
                 </div>
               </div>
-              <span className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full font-bold text-[11px] shrink-0">
-                ✓ Regulatory Compliant
+              <span
+                className={`px-3 py-1 rounded-full font-bold text-[11px] shrink-0 ${
+                  compliance.hasActivePolicy
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {compliance.hasActivePolicy ? '✓ Policy Linked' : 'No Linked Policy'}
               </span>
             </div>
           </div>
@@ -341,7 +466,13 @@ export default function VehicleDetailsModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {rentals.map((rental) => (
+                  {rentals.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        No rental contracts found in database for this vehicle.
+                      </td>
+                    </tr>
+                  ) : rentals.map((rental) => (
                     <tr key={rental.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-2.5 px-3 font-mono font-bold text-[#075EE8]">{rental.id}</td>
                       <td className="py-2.5 px-3">
@@ -407,7 +538,13 @@ export default function VehicleDetailsModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {driverHistory.map((item) => (
+                  {driverHistory.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                        No driver assignment records found in database for this vehicle.
+                      </td>
+                    </tr>
+                  ) : driverHistory.map((item) => (
                     <tr
                       key={item.id}
                       className={item.isCurrent ? 'bg-blue-50/30 font-medium' : 'hover:bg-slate-50/80'}
@@ -479,7 +616,13 @@ export default function VehicleDetailsModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {maintenanceRecords.map((m) => (
+                  {maintenanceRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        No maintenance logs found in database for this vehicle.
+                      </td>
+                    </tr>
+                  ) : maintenanceRecords.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-2.5 px-3 font-mono font-bold text-[#075EE8]">{m.id}</td>
                       <td className="py-2.5 px-3 font-semibold text-[#0A1E42]">{m.category}</td>
@@ -512,10 +655,15 @@ export default function VehicleDetailsModal({
                 </p>
               </div>
               <span className="text-xs font-bold text-[#075EE8] bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100">
-                {documents.length} / 9 Document Types On File
+                {documents.length} DB Document{documents.length === 1 ? '' : 's'} On File
               </span>
             </div>
 
+            {documents.length === 0 ? (
+              <div className="border border-slate-100 rounded-xl py-8 text-center text-xs text-slate-400">
+                No documents linked to this vehicle in the database yet.
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {documents.map((doc) => (
                 <div
@@ -548,15 +696,15 @@ export default function VehicleDetailsModal({
                       <button
                         type="button"
                         onClick={() => setActiveDocPreview(doc)}
-                        className="p-1 text-slate-400 hover:text-[#075EE8] rounded transition-colors"
+                        className="p-1 text-slate-400 hover:text-[#075EE8] rounded transition-colors cursor-pointer"
                         title="Preview Document"
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => alert(`Downloading ${doc.title} (${doc.fileSize})...`)}
-                        className="p-1 text-slate-400 hover:text-[#075EE8] rounded transition-colors"
+                        onClick={() => documentsApi.downloadDocumentFile(doc).catch((e) => alert(e.message))}
+                        className="p-1 text-slate-400 hover:text-[#075EE8] rounded transition-colors cursor-pointer"
                         title="Download Document"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -566,44 +714,59 @@ export default function VehicleDetailsModal({
                 </div>
               ))}
             </div>
+            )}
 
             {/* Document Preview Lightbox Modal */}
             {activeDocPreview && (
               <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                <div className="bg-white rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl animate-scale-up">
+                <div className="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl animate-scale-up">
                   <div className="flex items-center justify-between border-b pb-2">
                     <h4 className="font-bold text-sm text-[#0A1E42]">{activeDocPreview.title}</h4>
                     <button
                       type="button"
                       onClick={() => setActiveDocPreview(null)}
-                      className="text-slate-400 hover:text-slate-600 text-sm font-bold"
+                      className="text-slate-400 hover:text-slate-600 text-sm font-bold cursor-pointer"
                     >
                       ✕
                     </button>
                   </div>
                   <div className="bg-slate-50 border rounded-xl p-4 text-center space-y-2">
-                    <FileText className="w-12 h-12 text-[#075EE8] mx-auto opacity-80" />
-                    <p className="font-bold text-xs text-[#0A1E42]">Verified Fleet Document Archive</p>
-                    <p className="text-[11px] text-slate-500">{activeDocPreview.description}</p>
+                    {previewLoading ? (
+                      <div className="py-10 flex flex-col items-center gap-2 text-xs text-slate-500">
+                        <Loader2 className="w-6 h-6 animate-spin text-[#075EE8]" />
+                        <span>Loading document preview...</span>
+                      </div>
+                    ) : previewUrl ? (
+                      activeDocPreview.fileType === 'pdf' ? (
+                        <iframe src={previewUrl} title={activeDocPreview.title} className="w-full h-80 rounded-lg border bg-white" />
+                      ) : (
+                        <img src={previewUrl} alt={activeDocPreview.title} className="max-h-80 mx-auto rounded-lg object-contain" />
+                      )
+                    ) : (
+                      <>
+                        <FileText className="w-12 h-12 text-[#075EE8] mx-auto opacity-80" />
+                        <p className="font-bold text-xs text-[#0A1E42]">Stored Vehicle Document</p>
+                        <p className="text-[11px] text-slate-500">{activeDocPreview.description}</p>
+                      </>
+                    )}
                     <div className="text-[10px] text-slate-400 pt-2 border-t">
-                      Format: {activeDocPreview.fileSize} • Issued: {activeDocPreview.issueDate}
+                      Size: {activeDocPreview.fileSize} • Added: {activeDocPreview.issueDate}
                     </div>
                   </div>
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setActiveDocPreview(null)}
-                      className="px-3 py-1.5 border rounded-lg text-xs font-semibold"
+                      className="px-3 py-1.5 border rounded-lg text-xs font-semibold cursor-pointer"
                     >
                       Close
                     </button>
                     <button
                       type="button"
                       onClick={() => {
-                        alert(`Downloading ${activeDocPreview.title}...`);
-                        setActiveDocPreview(null);
+                        documentsApi.downloadDocumentFile(activeDocPreview).catch((e) => alert(e.message));
                       }}
-                      className="px-4 py-1.5 bg-[#075EE8] text-white rounded-lg text-xs font-semibold"
+                      className="px-4 py-1.5 bg-[#075EE8] text-white rounded-lg text-xs font-semibold cursor-pointer"
                     >
                       Download File
                     </button>
@@ -641,7 +804,13 @@ export default function VehicleDetailsModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {expensesData.items.map((item) => (
+                  {expensesData.items.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
+                        No expenses recorded in database for this vehicle yet.
+                      </td>
+                    </tr>
+                  ) : expensesData.items.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-2.5 px-3 text-slate-500">{item.date}</td>
                       <td className="py-2.5 px-3 font-semibold text-[#0A1E42]">{item.category}</td>

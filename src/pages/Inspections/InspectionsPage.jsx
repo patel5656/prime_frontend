@@ -31,7 +31,7 @@ export default function InspectionsPage() {
   const { activeRole } = useRole();
   const defaultInspectorName = activeRole?.fullName
     ? `${activeRole.fullName} (${activeRole.title || activeRole.name})`
-    : 'Marcus Brody (Fleet Tech)';
+    : 'Authorized Technician';
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'awaiting' | 'pickup' | 'return' | 'damaged' | 'accidents'
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, Car, Shield, DollarSign, MapPin, User, FileText, Sparkles, RefreshCw } from 'lucide-react';
+import { AlertCircle, Car, Shield, DollarSign, MapPin, User, FileText, Sparkles, RefreshCw, Camera, Trash2, Loader2 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { FormInput, FormSelect, FormTextarea } from '../../components/forms/FormInputs';
 import { useFleet } from '../../context/FleetContext';
-import { settingsApi } from '../../api';
+import { settingsApi, vehiclesApi } from '../../api';
 import { isValidVin, isDuplicateVin } from '../../utils/validators';
 import { getCurrencySymbol } from '../../utils/formatters';
 
@@ -115,6 +115,8 @@ export default function VehicleModal({
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -353,6 +355,64 @@ export default function VehicleModal({
           <h4 className="text-xs font-bold uppercase tracking-wider text-[#0A1E42] flex items-center gap-1.5 pb-1 border-b border-slate-100">
             <Car className="w-3.5 h-3.5 text-[#075EE8]" /> 1. Vehicle Identification &amp; Specifications
           </h4>
+
+          {/* Optional Cloudinary Vehicle Photo Upload */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
+            <div className="flex items-center gap-3">
+              <img
+                src={formData.image || '/placeholders/vehicle-default.svg'}
+                alt={formData.name || 'Vehicle'}
+                onError={(e) => { e.currentTarget.src = '/placeholders/vehicle-default.svg'; }}
+                className="w-20 h-14 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+              />
+              <div>
+                <p className="text-xs font-bold text-[#0A1E42]">Vehicle Photo (Optional)</p>
+                <p className="text-[11px] text-slate-500">
+                  Upload JPG, PNG, or WEBP to Cloudinary. If omitted, a clean vehicle placeholder is shown.
+                </p>
+                {photoError && <p className="text-[11px] text-rose-600 font-semibold mt-0.5">{photoError}</p>}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#075EE8] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors">
+                {isUploadingPhoto ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                <span>{isUploadingPhoto ? 'Uploading...' : (formData.image && !formData.image.startsWith('/placeholders/') ? 'Change Photo' : 'Upload Photo')}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  disabled={isUploadingPhoto}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setPhotoError('');
+                    setIsUploadingPhoto(true);
+                    try {
+                      const uploaded = await vehiclesApi.uploadVehicleImage(file);
+                      setFormData((prev) => ({ ...prev, image: uploaded.fileUrl }));
+                    } catch (err) {
+                      setPhotoError(err?.message || 'Photo upload failed');
+                    } finally {
+                      setIsUploadingPhoto(false);
+                    }
+                  }}
+                />
+              </label>
+
+              {formData.image && !formData.image.startsWith('/placeholders/') && (
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({ ...prev, image: '' }))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
             <div>

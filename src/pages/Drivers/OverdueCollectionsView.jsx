@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import Can from '../../auth/Can';
+import DriverAvatar from '../../components/common/DriverAvatar';
 
 export default function OverdueCollectionsView({
   drivers,
@@ -148,22 +149,15 @@ export default function OverdueCollectionsView({
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {overdueDrivers.map((driver) => {
-                  const daysOverdue = driver.daysOverdue || (driver.balance > 300 ? 14 : 5);
-                  const lastPayment = driver.lastPaymentDate || '2025-07-10';
+                  const daysOverdue = driver.daysOverdue || '—';
+                  const lastPayment = driver.lastPaymentDate || '—';
 
                   return (
                     <tr key={driver.id} className="hover:bg-amber-50/20 transition-colors">
                       {/* Driver Profile */}
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <img
-                            src={driver.avatar}
-                            alt={driver.name}
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                            className="w-10 h-10 rounded-full object-cover ring-2 ring-amber-100 shrink-0"
-                          />
+                          <DriverAvatar src={driver.avatar} name={driver.name} sizeClass="w-10 h-10 text-xs" />
                           <div>
                             <button
                               type="button"

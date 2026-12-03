@@ -49,7 +49,7 @@ export default function InspectionModal({
   const { activeRole } = useRole();
   const defaultInspector = activeRole?.fullName
     ? `${activeRole.fullName} (${activeRole.title || activeRole.name})`
-    : 'Marcus Brody (Fleet Tech)';
+    : 'Authorized Technician';
 
   const [formData, setFormData] = useState({
     inspectionNumber: '',

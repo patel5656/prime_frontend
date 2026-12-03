@@ -238,11 +238,11 @@ export default function VehiclesPage() {
     const finalVehicle = {
       ...vehicleData,
       name: vehicleData.name || `${vehicleData.make} ${vehicleData.model}`.trim() || 'Fleet Vehicle',
-      dailyRate: Number(vehicleData.dailyRate) || 65,
-      purchasePrice: Number(vehicleData.purchasePrice) || 28500,
-      year: Number(vehicleData.year) || 2024,
+      dailyRate: Number(vehicleData.dailyRate) || 0,
+      purchasePrice: Number(vehicleData.purchasePrice) || 0,
+      year: Number(vehicleData.year) || new Date().getFullYear(),
       status: vehicleData.status || 'Available',
-      image: vehicleData.image || 'https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?w=400&auto=format&fit=crop&q=80',
+      image: vehicleData.image || '/placeholders/vehicle-default.svg',
     };
 
     if (editingVehicle) {
@@ -506,8 +506,7 @@ export default function VehiclesPage() {
           iconBg="bg-blue-50/90 border border-blue-100"
           badge="100% Tracked"
           badgeColor="bg-blue-50 text-[#075EE8] border-blue-200/80"
-          subtitle="Enterprise Capacity"
-          change="+3 this month"
+          subtitle="Live Fleet DB Registry"
           progress={100}
           progressColor="bg-[#075EE8]"
         />
