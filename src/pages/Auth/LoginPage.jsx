@@ -20,8 +20,7 @@ import {
   Globe
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
-import { authenticate, findUserByEmail } from '../../api/auth';
-import { ROLES_CONFIG } from '../../auth/permissions';
+import { authenticate } from '../../api/auth';
 
 export default function LoginPage({ onLogin }) {
   const [email, setEmail] = useState('');
@@ -35,28 +34,12 @@ export default function LoginPage({ onLogin }) {
   const [resetEmail, setResetEmail] = useState('');
   const [resetSuccess, setResetSuccess] = useState(false);
 
-  const matchedUser = findUserByEmail(email);
-  const currentRoleKey = matchedUser ? matchedUser.role : (email ? 'rental_operations' : null);
-  const activeRoleConfig = currentRoleKey ? ROLES_CONFIG[currentRoleKey] : null;
-
   const roleInfo = {
-    id: currentRoleKey || 'auth',
-    name: activeRoleConfig?.name || 'Corporate Portal Login',
-    badge: activeRoleConfig?.badge || 'Authorized Access',
-    subtitle: activeRoleConfig
-      ? (currentRoleKey === 'rental_operations'
-        ? 'Fleet Operations • Dispatch & Operator Console'
-        : currentRoleKey === 'fleet_maintenance'
-        ? 'Maintenance & Shop • Fleet Operations Console'
-        : currentRoleKey === 'finance'
-        ? 'Finance & Accounting • Financial Console'
-        : currentRoleKey === 'secondary_admin'
-        ? 'Operations Management • Admin Console'
-        : currentRoleKey === 'readonly_manager'
-        ? 'Compliance & Audit • View-Only Console'
-        : 'Fleet Operations • Master Console')
-      : 'Sign in to access your designated fleet console',
-    defaultEmail: matchedUser ? matchedUser.email : '',
+    id: 'auth',
+    name: 'Corporate Portal Login',
+    badge: 'Authorized Access',
+    subtitle: 'Sign in with your verified PrimeRoute account credentials',
+    defaultEmail: '',
     icon: Shield,
   };
 

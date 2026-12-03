@@ -59,15 +59,13 @@ export default function ChargesTable({
     if (!newCharge.driver || !newCharge.amount) return;
 
     const record = {
-      id: `CHG-${Math.floor(100 + Math.random() * 900)}`,
       driver: newCharge.driver,
-      rental: newCharge.rental || 'RNT-2024-089',
+      rental: newCharge.rental || '',
       date: newCharge.date,
       category: newCharge.category,
       description: newCharge.description || `${newCharge.category} charge for ${newCharge.driver}`,
       amount: Number(newCharge.amount),
-      status: 'Posted',
-      qboRef: `QBO-CHG-${Math.floor(1000 + Math.random() * 9000)}`
+      status: 'Posted'
     };
 
     onAddCharge(record);
@@ -191,7 +189,7 @@ export default function ChargesTable({
                   <StatusBadge status={chg.status} />
                 </td>
                 <td className="py-3.5 px-4 text-center text-[11px] font-mono text-slate-500">
-                  {chg.qboRef || 'QBO-SYNC'}
+                  {chg.qboRef || 'Not Synced'}
                 </td>
                 <td className="py-3.5 px-4 text-right">
                   <button

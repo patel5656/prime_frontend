@@ -16,7 +16,7 @@ export default function MainLayout({
   const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F3F7FF] flex flex-col antialiased overflow-x-hidden">
+    <div className="min-h-screen bg-[#F3F7FF] flex flex-col antialiased overflow-x-clip">
       <div className="flex flex-1">
         {/* Sidebar */}
         <Sidebar

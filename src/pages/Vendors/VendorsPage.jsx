@@ -279,16 +279,6 @@ export default function VendorsPage() {
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           <button
-            onClick={() => loadVendorsData(true)}
-            disabled={isLoading}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs"
-            title="Reload from MySQL database"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-
-          <button
             onClick={handleExport}
             className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs"
           >

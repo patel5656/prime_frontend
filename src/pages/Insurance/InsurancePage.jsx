@@ -462,16 +462,6 @@ export default function InsurancePage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            onClick={() => loadData(false, true)}
-            disabled={isLoading}
-            className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-50"
-            title="Refresh from Database"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-
           <Can module="insurance" do="export">
             <button
               onClick={handleExport}

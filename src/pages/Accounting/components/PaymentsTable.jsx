@@ -128,7 +128,7 @@ export default function PaymentsTable({
                   {pmt.driver || pmt.customer}
                 </td>
                 <td className="py-3.5 px-4 font-mono text-slate-600">
-                  {pmt.rentalId || pmt.rental || 'RNT-2024-089'}
+                  {pmt.rentalId || pmt.rental || 'N/A'}
                 </td>
                 <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px]">
                   {formatDate(pmt.date)}

@@ -22,7 +22,9 @@ export default function StatCard({
   onClick
 }) {
   const title = propTitle || label;
-  const isRed = !isPositive || (change && change.includes('8%') && title?.toLowerCase().includes('expense'));
+  const isRed = !isPositive;
+  const trimmedChange = change ? change.replace(/[↑↓]/g, '').trim() : '';
+  const trendArrow = trimmedChange.startsWith('-') ? '↓' : trimmedChange.startsWith('+') ? '↑' : null;
 
   // When customIcon is passed (Image 2 KPI Mode), render exact horizontal card matching reference Image 2
   if (customIcon) {
@@ -53,8 +55,8 @@ export default function StatCard({
                 isRed ? 'text-rose-500' : 'text-emerald-600'
               }`}
             >
-              <span className="shrink-0">↑</span>
-              <span className="truncate">{change.replace(/[↑↓]/g, '').trim()}</span>
+              {trendArrow && <span className="shrink-0">{trendArrow}</span>}
+              <span className="truncate">{trimmedChange}</span>
             </div>
           )}
         </div>
@@ -118,8 +120,8 @@ export default function StatCard({
                   isRed ? 'text-rose-500' : 'text-emerald-600'
                 }`}
               >
-                <span>↑</span>
-                <span>{change.replace(/[↑↓]/g, '').trim()}</span>
+                {trendArrow && <span>{trendArrow}</span>}
+                <span>{trimmedChange}</span>
               </div>
             )}
           </div>

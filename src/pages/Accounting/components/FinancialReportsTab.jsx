@@ -1,13 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import {
-  FileText,
   Download,
-  Calendar,
   Building2,
   TrendingUp,
   Scale,
-  ShieldCheck,
-  AlertCircle,
   Printer
 } from 'lucide-react';
 import { formatCurrency } from '../../../utils/formatters';
@@ -18,117 +14,174 @@ export default function FinancialReportsTab({
   payables = [],
   invoices = [],
   deposits = [],
-  operatingRevenue = 0,
-  totalExpenses = 0,
-  netProfit = 0,
+  balanceSheetStats = null,
   pendingAR = 0,
   escrowLiability = 0
 }) {
   const [reportType, setReportType] = useState('pnl'); // 'pnl' | 'balance_sheet'
-  const [dateRange, setDateRange] = useState('Current Active Period (Nov 2026)');
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+  const currentMonthName = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  const [dateRange, setDateRange] = useState('All-Time');
 
   const dateRanges = [
-    'Current Active Period (Nov 2026)',
-    'This Month (November 2026)',
-    'Year to Date (2026)',
-    'Q3 2026 (Jul - Sep)',
-    'Fiscal Year 2025'
+    { value: 'All-Time', label: 'All Active DB Records' },
+    { value: 'YTD', label: `Year to Date (${currentYear})` },
+    { value: 'This-Month', label: `This Month (${currentMonthName})` },
+    { value: 'This-Quarter', label: `Current Quarter (Q${Math.floor(now.getUTCMonth() / 3) + 1} ${currentYear})` },
+    { value: 'Last-Year', label: `Fiscal Year ${currentYear - 1}` }
   ];
 
-  // Dynamic Live P&L Breakdown from Database
-  const leaseRevenue = useMemo(() => {
-    return charges
-      .filter((c) => c.category === 'Weekly Lease' && c.status !== 'Reversed' && c.status !== 'Reversed & Offset')
-      .reduce((s, c) => s + Number(c.amount || 0), 0);
-  }, [charges]);
+  const isInDateScope = (dateStr) => {
+    if (dateRange === 'All-Time') return true;
+    if (!dateStr) return false;
+    const t = new Date(dateStr).getTime();
+    if (isNaN(t)) return false;
 
-  const mileageRevenue = useMemo(() => {
-    return charges
-      .filter((c) => c.category === 'Excess Mileage Fee' && c.status !== 'Reversed' && c.status !== 'Reversed & Offset')
-      .reduce((s, c) => s + Number(c.amount || 0), 0);
-  }, [charges]);
+    const y = now.getUTCFullYear();
+    const m = now.getUTCMonth();
 
-  const tollRevenue = useMemo(() => {
-    return charges
-      .filter((c) => (c.category === 'Toll Charges' || c.category === 'Toll & Fine Re-charge') && c.status !== 'Reversed' && c.status !== 'Reversed & Offset')
-      .reduce((s, s2) => s + Number(s2.amount || 0), 0);
-  }, [charges]);
+    if (dateRange === 'This-Month') {
+      const start = Date.UTC(y, m, 1, 0, 0, 0, 0);
+      const end = Date.UTC(y, m + 1, 0, 23, 59, 59, 999);
+      return t >= start && t <= end;
+    }
+    if (dateRange === 'This-Quarter') {
+      const qIdx = Math.floor(m / 3);
+      const start = Date.UTC(y, qIdx * 3, 1, 0, 0, 0, 0);
+      const end = Date.UTC(y, qIdx * 3 + 3, 0, 23, 59, 59, 999);
+      return t >= start && t <= end;
+    }
+    if (dateRange === 'Last-Year') {
+      const start = Date.UTC(y - 1, 0, 1, 0, 0, 0, 0);
+      const end = Date.UTC(y - 1, 11, 31, 23, 59, 59, 999);
+      return t >= start && t <= end;
+    }
+    // YTD
+    const start = Date.UTC(y, 0, 1, 0, 0, 0, 0);
+    const end = Date.UTC(y, 11, 31, 23, 59, 59, 999);
+    return t >= start && t <= end;
+  };
 
-  const otherRevenue = useMemo(() => {
-    return charges
-      .filter((c) => c.category !== 'Weekly Lease' && c.category !== 'Excess Mileage Fee' && c.category !== 'Toll Charges' && c.category !== 'Toll & Fine Re-charge' && c.status !== 'Reversed' && c.status !== 'Reversed & Offset')
-      .reduce((s, c) => s + Number(c.amount || 0), 0);
-  }, [charges]);
+  const filteredCharges = useMemo(
+    () => charges.filter((c) => isInDateScope(c.date) && c.status !== 'Reversed' && c.status !== 'Reversed & Offset'),
+    [charges, dateRange]
+  );
 
-  const liveTotalRevenue = operatingRevenue || (leaseRevenue + mileageRevenue + tollRevenue + otherRevenue);
+  const filteredPayables = useMemo(
+    () => payables.filter((p) => isInDateScope(p.billDate) && p.status !== 'Rejected'),
+    [payables, dateRange]
+  );
 
-  // Dynamic Fleet CoGS from Database
-  const costFuel = useMemo(() => {
-    return payables
-      .filter((p) => (p.category?.toLowerCase().includes('fuel') || p.category?.toLowerCase().includes('parking')) && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+  // Dynamic Live P&L Breakdown from filtered DB records
+  const leaseRevenue = useMemo(
+    () => filteredCharges.filter((c) => c.category === 'Weekly Lease').reduce((s, c) => s + Number(c.amount || 0), 0),
+    [filteredCharges]
+  );
 
-  const costMaintenance = useMemo(() => {
-    return payables
-      .filter((p) => (p.category?.toLowerCase().includes('maint') || p.category?.toLowerCase().includes('repair') || p.category?.toLowerCase().includes('tire')) && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+  const mileageRevenue = useMemo(
+    () => filteredCharges.filter((c) => c.category === 'Excess Mileage Fee').reduce((s, c) => s + Number(c.amount || 0), 0),
+    [filteredCharges]
+  );
 
-  const costInsurance = useMemo(() => {
-    return payables
-      .filter((p) => p.category?.toLowerCase().includes('insur') && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+  const tollRevenue = useMemo(
+    () => filteredCharges
+      .filter((c) => c.category === 'Toll Charges' || c.category === 'Toll & Fine Re-charge' || (c.category || '').toLowerCase().includes('toll') || (c.category || '').toLowerCase().includes('violation'))
+      .reduce((s, c) => s + Number(c.amount || 0), 0),
+    [filteredCharges]
+  );
 
-  const costTolls = useMemo(() => {
-    return payables
-      .filter((p) => p.category?.toLowerCase().includes('toll') && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+  const otherRevenue = useMemo(
+    () => filteredCharges
+      .filter((c) => {
+        const cat = (c.category || '').toLowerCase();
+        return c.category !== 'Weekly Lease' && c.category !== 'Excess Mileage Fee' && !cat.includes('toll') && !cat.includes('violation');
+      })
+      .reduce((s, c) => s + Number(c.amount || 0), 0),
+    [filteredCharges]
+  );
+
+  const liveTotalRevenue = leaseRevenue + mileageRevenue + tollRevenue + otherRevenue;
+
+  // Direct Fleet CoGS from Database
+  const costFuel = useMemo(
+    () => filteredPayables
+      .filter((p) => (p.category?.toLowerCase().includes('fuel') || p.category?.toLowerCase().includes('parking')))
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [filteredPayables]
+  );
+
+  const costMaintenance = useMemo(
+    () => filteredPayables
+      .filter((p) => (p.category?.toLowerCase().includes('maint') || p.category?.toLowerCase().includes('repair') || p.category?.toLowerCase().includes('tire') || p.category?.toLowerCase().includes('oil') || p.category?.toLowerCase().includes('tow')))
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [filteredPayables]
+  );
+
+  const costInsurance = useMemo(
+    () => filteredPayables
+      .filter((p) => p.category?.toLowerCase().includes('insur') || p.category?.toLowerCase().includes('registr'))
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [filteredPayables]
+  );
+
+  const costTolls = useMemo(
+    () => filteredPayables
+      .filter((p) => p.category?.toLowerCase().includes('toll') || p.category?.toLowerCase().includes('ticket'))
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [filteredPayables]
+  );
 
   const totalCostOfFleet = costFuel + costMaintenance + costInsurance + costTolls;
   const grossProfit = liveTotalRevenue - totalCostOfFleet;
 
-  // Dynamic General & Administrative (OpEx)
-  const opexSoftware = useMemo(() => {
-    return payables
-      .filter((p) => p.category?.toLowerCase().includes('software') && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+  // General & Administrative (OpEx)
+  const opexSoftware = useMemo(
+    () => filteredPayables
+      .filter((p) => p.category?.toLowerCase().includes('software') || p.category?.toLowerCase().includes('marketing'))
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [filteredPayables]
+  );
 
-  const opexCleaning = useMemo(() => {
-    return payables
-      .filter((p) => p.category?.toLowerCase().includes('clean') && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+  const opexCleaning = useMemo(
+    () => filteredPayables
+      .filter((p) => p.category?.toLowerCase().includes('clean'))
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [filteredPayables]
+  );
 
-  const opexDepot = useMemo(() => {
-    return payables
-      .filter((p) => (p.category?.toLowerCase().includes('office') || p.category?.toLowerCase().includes('depot') || p.category?.toLowerCase().includes('legal')) && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+  const opexOfficeAndOther = useMemo(
+    () => filteredPayables
+      .filter((p) => {
+        const c = (p.category || '').toLowerCase();
+        return !c.includes('fuel') && !c.includes('parking') && !c.includes('maint') && !c.includes('repair') && !c.includes('tire') && !c.includes('oil') && !c.includes('tow') && !c.includes('insur') && !c.includes('registr') && !c.includes('toll') && !c.includes('ticket') && !c.includes('software') && !c.includes('marketing') && !c.includes('clean');
+      })
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [filteredPayables]
+  );
 
-  const totalOpEx = opexSoftware + opexCleaning + opexDepot;
+  const totalOpEx = opexSoftware + opexCleaning + opexOfficeAndOther;
   const liveNetOperatingIncome = liveTotalRevenue - (totalCostOfFleet + totalOpEx);
 
-  // Balance sheet live items
-  const liveOpenAP = useMemo(() => {
-    return payables
+  // Real Balance Sheet from MySQL stats (zero fabricated fixed offsets)
+  const liveOpenAP = useMemo(
+    () => payables
       .filter((p) => p.status !== 'Paid' && p.status !== 'Rejected')
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
+      .reduce((s, p) => s + Number(p.amount || 0), 0),
+    [payables]
+  );
 
-  const cashOperating = 45000 + (liveTotalRevenue > 0 ? liveTotalRevenue : 0);
-  const totalCurrentAssets = cashOperating + pendingAR + escrowLiability;
-  const fleetFixedAssetsBasis = 240000;
-  const fleetAccumDepreciation = 35000;
-  const totalAssets = totalCurrentAssets + (fleetFixedAssetsBasis - fleetAccumDepreciation);
-
-  const totalCurrentLiabilities = liveOpenAP + escrowLiability + 12000;
-  const longTermDebt = 110000;
-  const totalLiabilities = totalCurrentLiabilities + longTermDebt;
+  const netCashOperating = balanceSheetStats?.netCashOperating ?? 0;
+  const fleetBookValue = balanceSheetStats?.fleetBookValue ?? 0;
+  const vehicleLoanTotal = balanceSheetStats?.vehicleLoanTotal ?? 0;
+  const totalCurrentAssets = netCashOperating + pendingAR + escrowLiability;
+  const totalAssets = totalCurrentAssets + fleetBookValue;
+  const totalCurrentLiabilities = liveOpenAP + escrowLiability;
+  const totalLiabilities = totalCurrentLiabilities + vehicleLoanTotal;
   const totalEquity = totalAssets - totalLiabilities;
+
+  const selectedPeriodLabel = dateRanges.find((r) => r.value === dateRange)?.label || dateRange;
 
   const handleExport = () => {
     if (reportType === 'pnl') {
@@ -136,58 +189,52 @@ export default function FinancialReportsTab({
         { Section: 'Revenue', LineItem: 'Commercial Fleet Lease Income', Amount: leaseRevenue },
         { Section: 'Revenue', LineItem: 'Excess Mileage Surcharges', Amount: mileageRevenue },
         { Section: 'Revenue', LineItem: 'Toll Administration & Recovery', Amount: tollRevenue },
-        { Section: 'Revenue', LineItem: 'Miscellaneous Service Fees', Amount: otherRevenue },
+        { Section: 'Revenue', LineItem: 'Miscellaneous & Accident Re-Charges', Amount: otherRevenue },
         { Section: 'Revenue', LineItem: 'TOTAL OPERATING REVENUE', Amount: liveTotalRevenue },
-        { Section: 'Cost of Fleet', LineItem: 'Fleet Fuel & EV Power', Amount: costFuel },
-        { Section: 'Cost of Fleet', LineItem: 'Routine Maintenance & Tires', Amount: costMaintenance },
-        { Section: 'Cost of Fleet', LineItem: 'Commercial Fleet Insurance', Amount: costInsurance },
+        { Section: 'Cost of Fleet', LineItem: 'Fleet Fuel & Parking', Amount: costFuel },
+        { Section: 'Cost of Fleet', LineItem: 'Maintenance, Repairs & Tires', Amount: costMaintenance },
+        { Section: 'Cost of Fleet', LineItem: 'Commercial Insurance & Registration', Amount: costInsurance },
         { Section: 'Cost of Fleet', LineItem: 'Tolls & Violations Direct', Amount: costTolls },
         { Section: 'Cost of Fleet', LineItem: 'TOTAL COST OF FLEET', Amount: totalCostOfFleet },
         { Section: 'Summary', LineItem: 'GROSS PROFIT', Amount: grossProfit },
-        { Section: 'OpEx', LineItem: 'Software & Telematics', Amount: opexSoftware },
+        { Section: 'OpEx', LineItem: 'Software & Marketing', Amount: opexSoftware },
         { Section: 'OpEx', LineItem: 'Sanitization & Fleet Cleaning', Amount: opexCleaning },
-        { Section: 'OpEx', LineItem: 'Depot Yard Facility Lease', Amount: opexDepot },
-        { Section: 'Summary', LineItem: 'NET OPERATING INCOME (EBITDA)', Amount: liveNetOperatingIncome },
-        { Section: 'Notice', LineItem: 'Official statements synchronized from live MySQL ledger and QBO', Amount: '' }
+        { Section: 'OpEx', LineItem: 'Office, Bank & General Overhead', Amount: opexOfficeAndOther },
+        { Section: 'Summary', LineItem: 'NET OPERATING INCOME (EBITDA)', Amount: liveNetOperatingIncome }
       ]);
     } else {
       exportToCsv('PrimeRoute_Balance_Sheet_Live', [
-        { Section: 'Current Assets', LineItem: 'Operating Checking & Cash', Amount: cashOperating },
-        { Section: 'Current Assets', LineItem: 'Accounts Receivable (AR)', Amount: pendingAR },
-        { Section: 'Current Assets', LineItem: 'Customer Deposits Escrow Account (Asset)', Amount: escrowLiability },
-        { Section: 'Fixed Assets', LineItem: 'Vehicle Fleet Capital Asset Basis', Amount: fleetFixedAssetsBasis },
-        { Section: 'Fixed Assets', LineItem: 'Less: Accumulated Depreciation', Amount: -fleetAccumDepreciation },
+        { Section: 'Current Assets', LineItem: 'Net Operating Cash Flow (Collections - Paid Opex)', Amount: netCashOperating },
+        { Section: 'Current Assets', LineItem: 'Accounts Receivable (Open Invoices AR)', Amount: pendingAR },
+        { Section: 'Current Assets', LineItem: 'Customer Deposits Escrow Held', Amount: escrowLiability },
+        { Section: 'Fixed Assets', LineItem: 'Vehicle Fleet Purchase Book Value', Amount: fleetBookValue },
         { Section: 'Assets Summary', LineItem: 'TOTAL ASSETS', Amount: totalAssets },
-        { Section: 'Current Liabilities', LineItem: 'Accounts Payable (AP)', Amount: liveOpenAP },
-        { Section: 'Current Liabilities', LineItem: 'Refundable Security Deposits Held (Liability - Excluded from Revenue)', Amount: escrowLiability },
-        { Section: 'Current Liabilities', LineItem: 'Short-term Vehicle Note Principal Due', Amount: 12000 },
-        { Section: 'Long-term Liabilities', LineItem: 'Fleet Vehicle Financing Notes Payable', Amount: longTermDebt },
+        { Section: 'Current Liabilities', LineItem: 'Accounts Payable (Unpaid Vendor AP)', Amount: liveOpenAP },
+        { Section: 'Current Liabilities', LineItem: 'Refundable Security Deposits Held (Account 2100)', Amount: escrowLiability },
+        { Section: 'Long-term Liabilities', LineItem: 'Fleet Vehicle Financing Loans (DB)', Amount: vehicleLoanTotal },
         { Section: 'Liabilities Summary', LineItem: 'TOTAL LIABILITIES', Amount: totalLiabilities },
-        { Section: 'Equity', LineItem: 'Total Owner / Fleet Equity', Amount: totalEquity },
-        { Section: 'Equity Summary', LineItem: 'TOTAL LIABILITIES & EQUITY', Amount: totalAssets },
-        { Section: 'Notice', LineItem: 'Official statements synchronized from live MySQL ledger and QBO', Amount: '' }
+        { Section: 'Equity', LineItem: 'Total Owner / Fleet Equity', Amount: totalEquity }
       ]);
     }
   };
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] overflow-hidden space-y-5 p-5">
-      {/* 1. Official Software Mandatory Label Banner */}
+      {/* 1. Honest Ledger Source Banner */}
       <div className="p-3.5 bg-blue-50/80 border border-blue-200/90 rounded-xl flex items-center justify-between gap-3 text-xs text-blue-900">
         <div className="flex items-center gap-2.5">
           <Building2 className="w-4 h-4 text-[#075EE8] shrink-0" />
           <span className="font-semibold">
-            Official statements come from the accounting software (e.g. QuickBooks Online). This operational view provides real-time estimates derived from dispatch ledger activity.
+            Real-time operational P&amp;L and Balance Sheet computed directly from your MySQL database (Ledger Entries, Expenses, Invoices, Vehicles).
           </span>
         </div>
         <span className="font-mono text-[11px] font-bold text-[#075EE8] shrink-0 bg-white px-2 py-0.5 rounded-md border border-blue-200">
-          QBO Synced
+          Live MySQL Ledger
         </span>
       </div>
 
       {/* 2. Controls Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-b border-slate-100 pb-3">
-        {/* Toggle between P&L and Balance Sheet */}
         <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-2xs">
           <button
             onClick={() => setReportType('pnl')}
@@ -211,17 +258,18 @@ export default function FinancialReportsTab({
           </button>
         </div>
 
-        {/* Date Range Selector & Export */}
         <div className="flex items-center gap-2">
-          <select
-            value={dateRange}
-            onChange={(e) => setDateRange(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#075EE8]/20 focus:border-[#075EE8] font-semibold text-slate-700"
-          >
-            {dateRanges.map((r) => (
-              <option key={r} value={r}>{r}</option>
-            ))}
-          </select>
+          {reportType === 'pnl' && (
+            <select
+              value={dateRange}
+              onChange={(e) => setDateRange(e.target.value)}
+              className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#075EE8]/20 focus:border-[#075EE8] font-semibold text-slate-700"
+            >
+              {dateRanges.map((r) => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
+            </select>
+          )}
 
           <button
             onClick={handleExport}
@@ -246,7 +294,7 @@ export default function FinancialReportsTab({
               Statement of Operations &amp; Profitability (P&amp;L)
             </h3>
             <p className="text-xs text-slate-500">
-              Period: {dateRange} • Basis: Accrual Accounting
+              Period: {selectedPeriodLabel} • Basis: Live Database Charges &amp; Payables
             </p>
           </div>
 
@@ -271,7 +319,7 @@ export default function FinancialReportsTab({
                   <span className="font-semibold font-mono">{formatCurrency(tollRevenue)}</span>
                 </div>
                 <div className="flex justify-between py-1 text-slate-700">
-                  <span>Incidentals, Cleaning &amp; Dispatch Surcharges</span>
+                  <span>Accident, Cleaning &amp; Other Charges</span>
                   <span className="font-semibold font-mono">{formatCurrency(otherRevenue)}</span>
                 </div>
               </div>
@@ -289,19 +337,19 @@ export default function FinancialReportsTab({
               </div>
               <div className="space-y-1 pl-3 divide-y divide-slate-100">
                 <div className="flex justify-between py-1 text-slate-700">
-                  <span>Fleet Fuel Cards &amp; Commercial Supercharging</span>
+                  <span>Fleet Fuel &amp; Parking</span>
                   <span className="font-semibold font-mono">{formatCurrency(costFuel)}</span>
                 </div>
                 <div className="flex justify-between py-1 text-slate-700">
-                  <span>Routine Preventative Maintenance, Brakes &amp; Tires</span>
+                  <span>Maintenance, Repairs, Oil &amp; Tires</span>
                   <span className="font-semibold font-mono">{formatCurrency(costMaintenance)}</span>
                 </div>
                 <div className="flex justify-between py-1 text-slate-700">
-                  <span>Commercial Primary Auto Fleet Insurance</span>
+                  <span>Commercial Fleet Insurance &amp; Registration</span>
                   <span className="font-semibold font-mono">{formatCurrency(costInsurance)}</span>
                 </div>
                 <div className="flex justify-between py-1 text-slate-700">
-                  <span>MTA Bridges &amp; Turnpikes Direct Tolls</span>
+                  <span>Direct Tolls &amp; Citations</span>
                   <span className="font-semibold font-mono">{formatCurrency(costTolls)}</span>
                 </div>
               </div>
@@ -314,7 +362,7 @@ export default function FinancialReportsTab({
             {/* 3. Gross Profit */}
             <div className="flex justify-between font-black text-sm text-[#071D49] bg-blue-50/70 p-3 rounded-xl border border-blue-200">
               <span>Gross Operational Margin</span>
-              <span className="font-mono text-emerald-600">{formatCurrency(grossProfit)}</span>
+              <span className={`font-mono ${grossProfit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{formatCurrency(grossProfit)}</span>
             </div>
 
             {/* 4. Operating Expenses (OpEx) */}
@@ -325,7 +373,7 @@ export default function FinancialReportsTab({
               </div>
               <div className="space-y-1 pl-3 divide-y divide-slate-100">
                 <div className="flex justify-between py-1 text-slate-700">
-                  <span>Samsara IoT Telematics &amp; Software Subscriptions</span>
+                  <span>Telematics, Software &amp; Marketing</span>
                   <span className="font-semibold font-mono">{formatCurrency(opexSoftware)}</span>
                 </div>
                 <div className="flex justify-between py-1 text-slate-700">
@@ -333,8 +381,8 @@ export default function FinancialReportsTab({
                   <span className="font-semibold font-mono">{formatCurrency(opexCleaning)}</span>
                 </div>
                 <div className="flex justify-between py-1 text-slate-700">
-                  <span>Commercial Depot Hub &amp; Dispatch Yard Lease</span>
-                  <span className="font-semibold font-mono">{formatCurrency(opexDepot)}</span>
+                  <span>Office, Legal, Bank Fees &amp; Other Overhead</span>
+                  <span className="font-semibold font-mono">{formatCurrency(opexOfficeAndOther)}</span>
                 </div>
               </div>
               <div className="flex justify-between font-extrabold text-sm text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
@@ -344,11 +392,15 @@ export default function FinancialReportsTab({
             </div>
 
             {/* 5. Net Operating Income */}
-            <div className="flex justify-between font-black text-base text-[#071D49] bg-gradient-to-r from-emerald-50 to-blue-50 p-4 rounded-2xl border-2 border-emerald-300 shadow-xs">
+            <div className={`flex justify-between font-black text-base text-[#071D49] p-4 rounded-2xl border-2 shadow-xs ${
+              liveNetOperatingIncome >= 0
+                ? 'bg-gradient-to-r from-emerald-50 to-blue-50 border-emerald-300'
+                : 'bg-gradient-to-r from-rose-50 to-amber-50 border-rose-200'
+            }`}>
               <div>
                 <span>Net Operating Income (EBITDA)</span>
-                <span className="block text-xs font-normal text-emerald-800 font-sans mt-0.5">
-                  Operating Flow • Real-time database reconciled
+                <span className="block text-xs font-normal text-slate-600 font-sans mt-0.5">
+                  Computed directly from filtered MySQL records
                 </span>
               </div>
               <span className={`font-mono text-lg font-black ${liveNetOperatingIncome < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
@@ -367,7 +419,7 @@ export default function FinancialReportsTab({
               Balance Sheet Statement of Financial Position
             </h3>
             <p className="text-xs text-slate-500">
-              As of: November 17, 2026 • Currency: USD
+              As of: {currentMonthName} • Live DB Asset Cost, Cash Flow, AR/AP &amp; Escrow
             </p>
           </div>
 
@@ -383,15 +435,17 @@ export default function FinancialReportsTab({
                 <span className="font-bold text-slate-600 uppercase text-[10px] block">Current Assets</span>
                 <div className="space-y-1 pl-2 divide-y divide-slate-100">
                   <div className="flex justify-between py-1 text-slate-700">
-                    <span>Operating Checking &amp; Cash Reserve</span>
-                    <span className="font-mono font-semibold">{formatCurrency(cashOperating)}</span>
+                    <span>Net Operating Cash Flow (Collections - Paid Opex)</span>
+                    <span className={`font-mono font-semibold ${netCashOperating < 0 ? 'text-rose-600' : ''}`}>
+                      {formatCurrency(netCashOperating)}
+                    </span>
                   </div>
                   <div className="flex justify-between py-1 text-slate-700">
-                    <span>Accounts Receivable (AR)</span>
+                    <span>Accounts Receivable (Open Invoices AR)</span>
                     <span className="font-mono font-semibold">{formatCurrency(pendingAR)}</span>
                   </div>
                   <div className="flex justify-between py-1 text-slate-700">
-                    <span>Customer Escrow Security Deposit Bank Account</span>
+                    <span>Customer Escrow Security Deposit Funds Held</span>
                     <span className="font-mono font-semibold">{formatCurrency(escrowLiability)}</span>
                   </div>
                 </div>
@@ -402,20 +456,16 @@ export default function FinancialReportsTab({
               </div>
 
               <div className="space-y-2 pt-2">
-                <span className="font-bold text-slate-600 uppercase text-[10px] block">Property &amp; Equipment (Fleet)</span>
+                <span className="font-bold text-slate-600 uppercase text-[10px] block">Property &amp; Equipment (Fleet DB)</span>
                 <div className="space-y-1 pl-2 divide-y divide-slate-100">
                   <div className="flex justify-between py-1 text-slate-700">
-                    <span>Commercial Vehicle Fleet (Cost Basis)</span>
-                    <span className="font-mono font-semibold">{formatCurrency(fleetFixedAssetsBasis)}</span>
-                  </div>
-                  <div className="flex justify-between py-1 text-slate-700">
-                    <span>Less: Accumulated MACRS Depreciation</span>
-                    <span className="font-mono font-semibold text-rose-600">-{formatCurrency(fleetAccumDepreciation)}</span>
+                    <span>Commercial Vehicle Fleet (Actual Purchase Basis)</span>
+                    <span className="font-mono font-semibold">{formatCurrency(fleetBookValue)}</span>
                   </div>
                 </div>
                 <div className="flex justify-between font-bold text-slate-800 bg-slate-50 p-2 rounded-lg">
-                  <span>Net Vehicle Fleet Fixed Assets</span>
-                  <span className="font-mono">{formatCurrency(fleetFixedAssetsBasis - fleetAccumDepreciation)}</span>
+                  <span>Total Fleet Fixed Assets</span>
+                  <span className="font-mono">{formatCurrency(fleetBookValue)}</span>
                 </div>
               </div>
 
@@ -436,21 +486,17 @@ export default function FinancialReportsTab({
                 <span className="font-bold text-slate-600 uppercase text-[10px] block">Current Liabilities</span>
                 <div className="space-y-1 pl-2 divide-y divide-slate-100">
                   <div className="flex justify-between py-1 text-slate-700">
-                    <span>Accounts Payable (AP)</span>
+                    <span>Accounts Payable (Unpaid Vendor AP)</span>
                     <span className="font-mono font-semibold">{formatCurrency(liveOpenAP)}</span>
                   </div>
                   <div className="flex justify-between py-1 text-slate-700 font-semibold bg-amber-50/60 px-1 rounded">
                     <div>
-                      <span>Customer Escrow Security Deposits (Liability)</span>
+                      <span>Customer Escrow Security Deposits (Account 2100)</span>
                       <span className="block text-[10px] text-amber-800 font-normal">
-                        *Strictly excluded from revenue per GAAP
+                        *Excluded from operating revenue
                       </span>
                     </div>
                     <span className="font-mono text-amber-900">{formatCurrency(escrowLiability)}</span>
-                  </div>
-                  <div className="flex justify-between py-1 text-slate-700">
-                    <span>Vehicle Notes Principal Due within 1 Year</span>
-                    <span className="font-mono font-semibold">{formatCurrency(12000)}</span>
                   </div>
                 </div>
                 <div className="flex justify-between font-bold text-slate-800 bg-slate-50 p-2 rounded-lg">
@@ -460,25 +506,27 @@ export default function FinancialReportsTab({
               </div>
 
               <div className="space-y-2 pt-2">
-                <span className="font-bold text-slate-600 uppercase text-[10px] block">Long-term Debt</span>
+                <span className="font-bold text-slate-600 uppercase text-[10px] block">Long-term Debt (Vehicle Financing DB)</span>
                 <div className="space-y-1 pl-2 divide-y divide-slate-100">
                   <div className="flex justify-between py-1 text-slate-700">
-                    <span>Commercial Fleet Vehicle Financing Notes</span>
-                    <span className="font-mono font-semibold">{formatCurrency(longTermDebt)}</span>
+                    <span>Recorded Vehicle Financing Loans</span>
+                    <span className="font-mono font-semibold">{formatCurrency(vehicleLoanTotal)}</span>
                   </div>
                 </div>
                 <div className="flex justify-between font-bold text-slate-800 bg-slate-50 p-2 rounded-lg">
                   <span>Total Long-term Liabilities</span>
-                  <span className="font-mono">{formatCurrency(longTermDebt)}</span>
+                  <span className="font-mono">{formatCurrency(vehicleLoanTotal)}</span>
                 </div>
               </div>
 
               <div className="space-y-2 pt-2">
-                <span className="font-bold text-slate-600 uppercase text-[10px] block">Stockholders&apos; / Owner&apos;s Equity</span>
+                <span className="font-bold text-slate-600 uppercase text-[10px] block">Owner&apos;s Equity</span>
                 <div className="space-y-1 pl-2 divide-y divide-slate-100">
                   <div className="flex justify-between py-1 text-slate-700">
-                    <span>Total Owner / Fleet Equity</span>
-                    <span className="font-mono font-semibold">{formatCurrency(totalEquity)}</span>
+                    <span>Net Owner / Fleet Equity (Assets - Liabilities)</span>
+                    <span className={`font-mono font-semibold ${totalEquity < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                      {formatCurrency(totalEquity)}
+                    </span>
                   </div>
                 </div>
                 <div className="flex justify-between font-bold text-slate-800 bg-slate-50 p-2 rounded-lg">
@@ -489,17 +537,12 @@ export default function FinancialReportsTab({
 
               <div className="flex justify-between font-black text-sm text-[#071D49] bg-slate-100 p-3 rounded-xl border border-slate-300 mt-4">
                 <span>TOTAL LIABILITIES &amp; EQUITY</span>
-                <span className="font-mono text-[#071D49]">{formatCurrency(totalAssets)}</span>
+                <span className="font-mono text-[#071D49]">{formatCurrency(totalLiabilities + totalEquity)}</span>
               </div>
             </div>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-xl border text-[11px] text-slate-500 text-center">
-            Official audited statements come from the accounting software (QuickBooks Online).
           </div>
         </div>
       )}
     </div>
   );
 }
-

@@ -19,4 +19,5 @@ export * from './dashboardApi';
 export * from './paperworkApi';
 export * from './settingsApi';
 export * from './notificationsApi';
+export * from './reportsApi';
 

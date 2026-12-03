@@ -152,8 +152,8 @@ export function getVehicleMaintenance(vehicle) {
 
 export function getVehicleDocuments(vehicle) {
   if (!vehicle) return [];
-  const vin = vehicle.vin || '4T1B11HK5JU192831';
-  const plate = vehicle.plate || 'PR-2024-TC';
+  const vin = vehicle.vin || 'N/A';
+  const plate = vehicle.plate || 'N/A';
 
   return [
     {

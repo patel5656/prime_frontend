@@ -15,7 +15,7 @@
 
 export function getDriverRentals(driver) {
   if (!driver) return [];
-  const carName = driver.vehicle && driver.vehicle !== 'Unassigned' ? driver.vehicle : 'Toyota Camry SE (PR-2024-TC)';
+  const carName = driver.vehicle && driver.vehicle !== 'Unassigned' ? driver.vehicle : 'Unassigned';
   const idNum = driver.id?.replace(/\D/g, '') || '101';
 
   return [

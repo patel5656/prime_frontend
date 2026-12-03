@@ -7,26 +7,21 @@ import {
   YAxis,
   Tooltip,
 } from 'recharts';
-import { TrendingUp, ArrowUpRight } from 'lucide-react';
+import { TrendingUp, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
 
-const defaultFinancialSummary = {
-  monthlyBars: [
-    { month: 'Jun', revenue: 0, expenses: 0 },
-    { month: 'Jul', revenue: 0, expenses: 0 },
-    { month: 'Aug', revenue: 0, expenses: 0 },
-    { month: 'Sep', revenue: 0, expenses: 0 },
-    { month: 'Oct', revenue: 0, expenses: 0 },
-    { month: 'Nov', revenue: 0, expenses: 0 },
-  ],
-  totalRevenue: 0,
-  totalExpenses: 0,
-  netProfit: 0,
-};
-
 export default function FinancialBarChart({ data: propData }) {
-  const summary = propData || defaultFinancialSummary;
-  const bars = summary.monthlyBars || defaultFinancialSummary.monthlyBars;
+  const summary = propData || {
+    monthlyBars: [],
+    totalRevenue: 0,
+    totalExpenses: 0,
+    netProfit: 0,
+    profitMarginChange: '0% MoM',
+  };
+  const bars = Array.isArray(summary.monthlyBars) ? summary.monthlyBars : [];
+  const marginText = summary.profitMarginChange || '0% MoM';
+  const isPositiveNet = Number(summary.netProfit || 0) >= 0;
+  const TrendIcon = marginText.startsWith('-') ? ArrowDownRight : ArrowUpRight;
 
   return (
     <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] h-full flex flex-col justify-between">
@@ -98,12 +93,16 @@ export default function FinancialBarChart({ data: propData }) {
           <div className="pt-2 border-t border-slate-100">
             <div className="text-xs text-slate-500 font-medium">Net Profit</div>
             <div className="flex items-center gap-2 mt-0.5">
-              <span className="text-base font-extrabold text-[#0A1E42]">
+              <span className={`text-base font-extrabold ${isPositiveNet ? 'text-[#0A1E42]' : 'text-rose-600'}`}>
                 {formatCurrency(summary.netProfit || 0)}
               </span>
-              <span className="inline-flex items-center text-[11px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
-                <ArrowUpRight className="w-3 h-3 mr-0.5" />
-                {summary.profitMarginChange || summary.profitGrowth || '+100%'}
+              <span
+                className={`inline-flex items-center text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                  isPositiveNet ? 'text-emerald-600 bg-emerald-50' : 'text-rose-600 bg-rose-50'
+                }`}
+              >
+                <TrendIcon className="w-3 h-3 mr-0.5" />
+                {marginText}
               </span>
             </div>
           </div>

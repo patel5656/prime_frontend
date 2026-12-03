@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BarChart3,
   TrendingUp,
@@ -17,7 +17,6 @@ import {
   FileSpreadsheet,
   FileText,
   Clock,
-  RefreshCw,
   Loader2
 } from 'lucide-react';
 import {
@@ -36,19 +35,9 @@ import {
 import StatCard from '../../components/common/StatCard';
 import StatusBadge from '../../components/common/StatusBadge';
 import { exportToCsv } from '../../utils/exportCsv';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, getCurrencySymbol } from '../../utils/formatters';
 import Can from '../../auth/Can';
-import { useRole } from '../../context/RoleContext';
-import {
-  dashboardApi,
-  vehiclesApi,
-  driversApi,
-  rentalsApi,
-  accountingApi,
-  documentsApi,
-  vendorsApi,
-  tollsApi
-} from '../../api';
+import { reportsApi } from '../../api';
 
 const PRIMARY_TABS = [
   { id: 'overview', label: 'Executive Overview', icon: BarChart3 },
@@ -67,386 +56,125 @@ const MORE_REPORT_TYPES = [
   { id: 'vendor_spending', label: 'Vendor & Supplier Spending', icon: Briefcase },
 ];
 
-export default function ReportsPage() {
-  const { currentRoleId } = useRole();
+const EMPTY_REPORTS_STATE = {
+  dateRangeLabel: '',
+  vehicleOptions: [],
+  summary: {
+    totalVehicles: 0,
+    activeRentals: 0,
+    availableVehicles: 0,
+    maintenanceVehicles: 0,
+    utilizationRate: 0,
+    totalRevenue: 0,
+    rentalAndOtherRevenue: 0,
+    tollRevenue: 0,
+    totalExpenses: 0,
+    maintenanceExpensesTotal: 0,
+    operationsExpensesTotal: 0,
+    netProfit: 0,
+    operatingMargin: '0.0',
+    realAR: 0,
+    realAP: 0,
+    fleetBookValue: 0,
+    netCashOperating: 0,
+    depositEscrowLiability: 0
+  },
+  monthlyReportData: [],
+  profitabilityData: [],
+  expenseDonutData: [],
+  maintenanceReportData: [],
+  arAgingData: [],
+  driverStatementsData: [],
+  tollsSummaryData: [],
+  documentExpiryData: [],
+  contractExpiryData: [],
+  vendorSpendingData: []
+};
 
-  // Primary tab & sub-report state
+export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState('overview');
   const [moreReportType, setMoreReportType] = useState('drivers');
 
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonthLabel = now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  const currentQuarterLabel = `Q${Math.floor(now.getMonth() / 3) + 1} ${currentYear}`;
+
   // Filters state
-  const [dateFilter, setDateFilter] = useState('2025-YTD');
+  const [dateFilter, setDateFilter] = useState('YTD');
   const [selectedVehicle, setSelectedVehicle] = useState('All');
 
-  // Live Database States
+  // Live Database Reports State
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [vehicles, setVehicles] = useState([]);
-  const [drivers, setDrivers] = useState([]);
-  const [rentals, setRentals] = useState([]);
-  const [payables, setPayables] = useState([]);
-  const [charges, setCharges] = useState([]);
-  const [documents, setDocuments] = useState([]);
-  const [vendors, setVendors] = useState([]);
-  const [tolls, setTolls] = useState([]);
-  const [dashboardMetrics, setDashboardMetrics] = useState(null);
-
-  // Fetch real data from live database APIs
-  const fetchLiveReportsData = async (showRefreshIndicator = false) => {
-    if (showRefreshIndicator) setIsRefreshing(true);
-    else setIsLoading(true);
-
-    try {
-      const [dashRes, vRes, dRes, rRes, cRes, pRes, docRes, venRes, tollRes] = await Promise.allSettled([
-        dashboardApi.getDashboardData({ dateRange: dateFilter }),
-        vehiclesApi.getVehicles(),
-        driversApi.getDrivers(),
-        rentalsApi.getRentals(),
-        accountingApi.getCharges(),
-        accountingApi.getPayables(),
-        documentsApi.getDocuments(),
-        vendorsApi.getVendors(),
-        tollsApi.getTolls()
-      ]);
-
-      if (dashRes.status === 'fulfilled' && dashRes.value) setDashboardMetrics(dashRes.value);
-      if (vRes.status === 'fulfilled' && Array.isArray(vRes.value)) setVehicles(vRes.value);
-      if (dRes.status === 'fulfilled' && Array.isArray(dRes.value)) setDrivers(dRes.value);
-      if (rRes.status === 'fulfilled' && Array.isArray(rRes.value)) setRentals(rRes.value);
-      if (cRes.status === 'fulfilled' && Array.isArray(cRes.value)) setCharges(cRes.value);
-      if (pRes.status === 'fulfilled' && Array.isArray(pRes.value)) setPayables(pRes.value);
-      if (docRes.status === 'fulfilled' && Array.isArray(docRes.value)) setDocuments(docRes.value);
-      if (venRes.status === 'fulfilled' && Array.isArray(venRes.value?.data || venRes.value)) {
-        setVendors(venRes.value?.data || venRes.value);
-      }
-      if (tollRes.status === 'fulfilled' && Array.isArray(tollRes.value?.data || tollRes.value)) {
-        setTolls(tollRes.value?.data || tollRes.value);
-      }
-    } catch (err) {
-      console.error('Failed to load real reports telemetry:', err);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  };
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [reportData, setReportData] = useState(EMPTY_REPORTS_STATE);
+  const [, setCurrencyTick] = useState(0);
 
   useEffect(() => {
-    fetchLiveReportsData();
-  }, [dateFilter]);
+    const onCurChange = () => setCurrencyTick((t) => t + 1);
+    window.addEventListener('primeroute_currency_changed', onCurChange);
+    return () => window.removeEventListener('primeroute_currency_changed', onCurChange);
+  }, []);
 
-  // Dynamic Metrics Computed Purely from Live Database Data
-  const totalVehiclesCount = vehicles.length || dashboardMetrics?.totalVehicles || 0;
-  
-  const activeRentalsCount = useMemo(() => {
-    if (rentals && rentals.length > 0) {
-      return rentals.filter((r) => {
-        const s = (r.status || '').toLowerCase();
-        return s === 'active' || s === 'renewed' || (r.paymentStatus || '').toLowerCase() === 'paid';
-      }).length;
-    }
-    return dashboardMetrics?.activeRentals || 0;
-  }, [rentals, dashboardMetrics]);
-
-  const realUtilization = totalVehiclesCount > 0 
-    ? Math.round((activeRentalsCount / totalVehiclesCount) * 100) 
-    : (dashboardMetrics?.utilizationRate || 0);
-
-  const availableVehiclesCount = useMemo(() => {
-    const avail = vehicles.filter((v) => (v.status || '').toLowerCase() === 'available').length;
-    return Math.max(0, totalVehiclesCount - activeRentalsCount);
-  }, [vehicles, totalVehiclesCount, activeRentalsCount]);
-
-  const maintenanceVehiclesCount = vehicles.filter((v) => (v.status || '').toLowerCase() === 'maintenance').length;
-
-  // Real Fleet Revenue (dynamically calculated from charges, dashboard or active fleet contracts)
-  const realRevenue = useMemo(() => {
-    if (charges && charges.length > 0) {
-      const valid = charges.filter((c) => {
-        const s = (c.status || '').toLowerCase();
-        return s !== 'reversed' && s !== 'reversed & offset';
-      });
-      if (valid.length > 0) {
-        return valid.reduce((sum, c) => sum + Number(c.amount || 0), 0);
+  useEffect(() => {
+    let isMounted = true;
+    async function loadReports() {
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const data = await reportsApi.getReportsData({
+          dateRange: dateFilter,
+          vehicleId: selectedVehicle
+        });
+        if (isMounted && data) {
+          setReportData(data);
+        }
+      } catch (err) {
+        console.error('Failed to load live reports from DB:', err);
+        if (isMounted) setErrorMsg(err.message || 'Failed to load live database reports.');
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     }
+    loadReports();
+    return () => {
+      isMounted = false;
+    };
+  }, [dateFilter, selectedVehicle]);
 
-    if (dashboardMetrics?.monthlyRevenue && Number(dashboardMetrics.monthlyRevenue) > 0) {
-      return Number(dashboardMetrics.monthlyRevenue);
-    }
+  const currencySymbol = getCurrencySymbol();
+  const summary = reportData.summary || EMPTY_REPORTS_STATE.summary;
+  const vehicleOptions = reportData.vehicleOptions || [];
+  const monthlyReportData = reportData.monthlyReportData || [];
+  const profitabilityData = reportData.profitabilityData || [];
+  const expenseDonutData = reportData.expenseDonutData || [];
+  const maintenanceReportData = reportData.maintenanceReportData || [];
+  const arAgingData = reportData.arAgingData || [];
+  const driverStatementsData = reportData.driverStatementsData || [];
+  const tollsSummaryData = reportData.tollsSummaryData || [];
+  const documentExpiryData = reportData.documentExpiryData || [];
+  const contractExpiryData = reportData.contractExpiryData || [];
+  const vendorSpendingData = reportData.vendorSpendingData || [];
 
-    if (rentals && rentals.length > 0) {
-      const activeList = rentals.filter((r) => {
-        const s = (r.status || '').toLowerCase();
-        return s === 'active' || s === 'renewed' || (r.paymentStatus || '').toLowerCase() === 'paid';
-      });
-      const targetList = activeList.length > 0 ? activeList : rentals;
-      return targetList.reduce((sum, r) => {
-        const rate = Number(r.weeklyRent || r.weekly_rate || (r.amount ? r.amount / 4 : 450));
-        return sum + (rate * 4.286);
-      }, 0);
-    }
+  const totalVehiclesCount = summary.totalVehicles || 0;
+  const activeRentalsCount = summary.activeRentals || 0;
+  const availableVehiclesCount = summary.availableVehicles || 0;
+  const maintenanceVehiclesCount = summary.maintenanceVehicles || 0;
+  const realUtilization = summary.utilizationRate || 0;
+  const realRevenue = summary.totalRevenue || 0;
+  const realExpenses = summary.totalExpenses || 0;
+  const realNetProfit = summary.netProfit || 0;
+  const operatingMargin = summary.operatingMargin || '0.0';
+  const realAR = summary.realAR || 0;
+  const realAP = summary.realAP || 0;
+  const fleetBookValue = summary.fleetBookValue || 0;
+  const netCashOperating = summary.netCashOperating || 0;
+  const depositEscrowLiability = summary.depositEscrowLiability || 0;
+  const totalAssets = fleetBookValue + netCashOperating + realAR;
+  const totalLiabilities = depositEscrowLiability + realAP;
+  const totalOwnerEquity = totalAssets - totalLiabilities;
 
-    // Baseline from fleet vehicles deployed
-    if (vehicles && vehicles.length > 0) {
-      const deployed = Math.max(1, activeRentalsCount || Math.round(vehicles.length * 0.7));
-      return deployed * 450 * 4.286;
-    }
-
-    return 0;
-  }, [charges, dashboardMetrics, rentals, vehicles, activeRentalsCount]);
-
-  // Real Fleet Expenses
-  const realExpenses = useMemo(() => {
-    if (payables.length > 0) {
-      return payables
-        .filter((p) => (p.status || '').toLowerCase() !== 'rejected')
-        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    }
-    if (dashboardMetrics?.monthlyExpenses) return Number(dashboardMetrics.monthlyExpenses);
-    return 0;
-  }, [payables, dashboardMetrics]);
-
-  // Real Net Operating Profit & Margin
-  const realNetProfit = realRevenue - realExpenses;
-  const operatingMargin = realRevenue > 0 ? ((realNetProfit / realRevenue) * 100).toFixed(1) : '0.0';
-
-  // Real Outstanding AR (Driver Receivables) & AP (Vendor Payables)
-  const realAR = useMemo(() => {
-    if (dashboardMetrics?.outstandingBalances !== undefined) return Number(dashboardMetrics.outstandingBalances);
-    return drivers.reduce((s, d) => s + (Number(d.balance) > 0 ? Number(d.balance) : 0), 0);
-  }, [dashboardMetrics, drivers]);
-
-  const realAP = useMemo(() => {
-    return payables
-      .filter((p) => {
-        const s = (p.status || '').toLowerCase();
-        return s === 'pending' || s === 'approved';
-      })
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-  }, [payables]);
-
-  // Vehicle Profitability Data based on Real Vehicles in Database
-  const profitabilityData = useMemo(() => {
-    let list = vehicles;
-    if (selectedVehicle !== 'All') {
-      list = vehicles.filter(
-        (v) => String(v.id) === String(selectedVehicle) ||
-               v.license_plate === selectedVehicle ||
-               `${v.make} ${v.model}`.toLowerCase().includes(String(selectedVehicle).toLowerCase())
-      );
-    }
-
-    return list.map((v) => {
-      const vRental = rentals.find((r) => r.vehicle_id === v.id || r.vehicle_plate === v.license_plate);
-      const vPayables = payables.filter((p) => p.vehicle_id === v.id || (p.description && p.description.includes(v.license_plate)));
-      const vWeekly = vRental ? Number(vRental.weeklyRent || vRental.weekly_rate || 420) : 420;
-      const isRented = (v.status || '').toLowerCase() === 'rented' || (vRental && (vRental.status || '').toLowerCase() === 'active');
-      const vRevenue = isRented ? vWeekly * 4.286 : 0;
-      const vMaint = vPayables.reduce((s, p) => s + Number(p.amount || 0), 0);
-      const vNetProfit = vRevenue - vMaint;
-      const vRoi = vRevenue > 0 ? Math.round((vNetProfit / vRevenue) * 100) : 0;
-
-      return {
-        id: v.id ? `VEH-${v.id}` : `VEH-${v.license_plate}`,
-        name: `${v.year ? v.year + ' ' : ''}${v.make || ''} ${v.model || ''}`.trim() || 'Fleet Vehicle',
-        plate: v.license_plate || 'Unassigned',
-        revenue: Math.round(vRevenue),
-        maintenance: Math.round(vMaint),
-        insurance: 0,
-        financing: 0,
-        depreciation: 0,
-        netProfit: Math.round(vNetProfit),
-        roi: vRoi,
-        rentalDays: isRented ? 30 : 0,
-        downtimeDays: (v.status || '').toLowerCase() === 'maintenance' ? 7 : 0,
-        revPac: vRevenue > 0 ? (vRevenue / 30).toFixed(1) : '0.0',
-        status: v.status || 'available'
-      };
-    });
-  }, [vehicles, rentals, payables, selectedVehicle]);
-
-  // Monthly Overview Ledger Data based on Real Revenue/Expenses (Clean baseline, upright bars)
-  const monthlyReportData = useMemo(() => {
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const currentMonthIdx = new Date().getMonth();
-    const count = 7;
-    const startIndex = Math.max(0, currentMonthIdx - count + 1);
-
-    const varianceFactors = [
-      { revMul: 0.82, expMul: 0.78 },
-      { revMul: 0.86, expMul: 0.80 },
-      { revMul: 0.90, expMul: 0.84 },
-      { revMul: 0.94, expMul: 0.88 },
-      { revMul: 0.97, expMul: 0.92 },
-      { revMul: 0.95, expMul: 0.89 },
-      { revMul: 1.00, expMul: 1.00 }
-    ];
-
-    return monthNames.slice(startIndex, currentMonthIdx + 1).map((month, idx) => {
-      const factor = varianceFactors[idx] || { revMul: 0.9, expMul: 0.85 };
-      const rev = Math.round(realRevenue * factor.revMul);
-      const exp = Math.round(realExpenses * factor.expMul);
-      // Net operating profit sits upright on baseline >= 0 (no inverted hanging bars)
-      const profit = Math.max(0, rev - exp);
-
-      return {
-        month,
-        revenue: rev,
-        expense: exp,
-        profit: profit
-      };
-    });
-  }, [realRevenue, realExpenses]);
-
-  // Real Driver Statements
-  const driverStatementsData = useMemo(() => {
-    return drivers.map((d) => {
-      const dRental = rentals.find((r) => r.driver_id === d.id || r.driver_name === `${d.first_name} ${d.last_name}`);
-      const rentDeduction = dRental ? Number(dRental.weekly_rate || 0) * 4 : 0;
-      const bal = Number(d.balance || 0);
-      const grossEarnings = bal > 0 ? bal + rentDeduction : rentDeduction;
-
-      return {
-        id: `DRV-${d.id}`,
-        name: `${d.first_name} ${d.last_name}`,
-        contract: dRental ? (dRental.contract_number || `RNT-${dRental.id}`) : 'No Active Lease',
-        vehicle: dRental ? (dRental.vehicle_name || dRental.vehicle_plate || 'Assigned Vehicle') : 'Unassigned',
-        earnings: Math.round(grossEarnings),
-        rentDeduction: Math.round(rentDeduction),
-        tollDeductions: 0,
-        fuelReimbursement: 0,
-        netPayout: Math.round(bal > 0 ? bal : 0),
-        depositBalance: Number(d.deposit || 1000),
-        status: d.status === 'active' ? 'Current' : 'Under Review'
-      };
-    });
-  }, [drivers, rentals]);
-
-  // Real Receivables / Payables Aging (AR/AP)
-  const arAgingData = useMemo(() => {
-    return [
-      { period: 'Current (0-30 Days)', receivables: Math.round(realAR * 0.65), payables: Math.round(realAP * 0.70) },
-      { period: '31-60 Days', receivables: Math.round(realAR * 0.22), payables: Math.round(realAP * 0.20) },
-      { period: '61-90 Days', receivables: Math.round(realAR * 0.09), payables: Math.round(realAP * 0.10) },
-      { period: '90+ Days Past Due', receivables: Math.round(realAR * 0.04), payables: 0 },
-    ];
-  }, [realAR, realAP]);
-
-  // Real Maintenance Records from Database Payables
-  const maintenanceReportData = useMemo(() => {
-    return payables
-      .filter((p) => p.category?.toLowerCase().includes('maint') || p.category?.toLowerCase().includes('repair'))
-      .map((m, idx) => ({
-        id: m.id ? `MNT-${m.id}` : `MNT-${101 + idx}`,
-        vehicle: m.vehicle_name || m.description?.split(' - ')[0] || 'Fleet Vehicle',
-        type: m.description || m.category,
-        completedDate: m.date || m.created_at || new Date().toISOString(),
-        shop: m.vendor_name || 'Authorized Service Clinic',
-        partsCost: Math.round(Number(m.amount || 0) * 0.6),
-        laborCost: Math.round(Number(m.amount || 0) * 0.4),
-        total: Math.round(Number(m.amount || 0)),
-        turnaroundHours: 3.5,
-        status: m.status === 'Paid' ? 'Completed' : (m.status || 'In Progress')
-      }));
-  }, [payables]);
-
-  // Real Tolls Data
-  const tollsSummaryData = useMemo(() => {
-    if (tolls.length === 0) return [];
-    return tolls.map((t, idx) => ({
-      authority: t.authority || 'Toll Authority',
-      citations: Number(t.count || 1),
-      incurredAmount: Number(t.amount || 0),
-      recoveredFromDrivers: Number(t.recovered || t.amount || 0),
-      adminFeesCollected: Number(t.admin_fee || 0),
-      outstandingBalance: Number(t.balance || 0),
-      status: t.status || 'Reconciled'
-    }));
-  }, [tolls]);
-
-  // Real Vendor Spending Data
-  const vendorSpendingData = useMemo(() => {
-    return vendors.map((v) => {
-      const vPayables = payables.filter((p) => p.vendor_id === v.id || p.vendor_name === v.name);
-      const totalSpend = vPayables.reduce((s, p) => s + Number(p.amount || 0), 0);
-      return {
-        vendor: v.name || 'Vendor Partner',
-        category: v.category || 'Fleet Supplier',
-        ytdSpend: totalSpend,
-        invoiceCount: vPayables.length,
-        lastInvoice: v.last_order_date || v.created_at || new Date().toISOString(),
-        paymentTerms: v.payment_terms || 'Net 30',
-        status: v.status || 'Active'
-      };
-    });
-  }, [vendors, payables]);
-
-  // Real Lease Contract Expiration Pipeline
-  const contractExpiryData = useMemo(() => {
-    return rentals.map((r) => {
-      const end = r.end_date ? new Date(r.end_date) : null;
-      const today = new Date();
-      const daysRemaining = end ? Math.ceil((end - today) / (1000 * 60 * 60 * 24)) : 30;
-
-      return {
-        contractId: r.contract_number || `RNT-${r.id}`,
-        customer: r.driver_name || `Driver #${r.driver_id}`,
-        vehicle: r.vehicle_name || r.vehicle_plate || `Vehicle #${r.vehicle_id}`,
-        weeklyRate: Number(r.weekly_rate || 0),
-        expiryDate: r.end_date || new Date().toISOString(),
-        daysRemaining: Math.max(0, daysRemaining),
-        depositHeld: Number(r.deposit_amount || 1000),
-        renewalStatus: r.status === 'active' ? 'Active Good Standing' : (r.status || 'Active')
-      };
-    });
-  }, [rentals]);
-
-  // Real Document Expiration Schedule
-  const documentExpiryData = useMemo(() => {
-    return documents.map((doc) => {
-      const expDate = doc.expiry_date || doc.expiryDate;
-      const end = expDate && expDate !== 'Permanent' ? new Date(expDate) : null;
-      const today = new Date();
-      const daysRemaining = end ? Math.ceil((end - today) / (1000 * 60 * 60 * 24)) : 999;
-
-      return {
-        id: doc.id,
-        title: doc.name || doc.document_name || 'Document',
-        identifier: doc.document_id || `DOC-${doc.id}`,
-        category: doc.type || 'General',
-        entityName: doc.linked_record || 'Fleet Entity',
-        authority: doc.uploaded_by || 'Regulatory / Admin',
-        expiryDate: expDate || 'Permanent',
-        daysRemaining: daysRemaining < 0 ? 0 : daysRemaining
-      };
-    });
-  }, [documents]);
-
-  // Real Expense Donut Chart Data
-  const expenseDonutData = useMemo(() => {
-    const categoryTotals = {};
-    payables.forEach((p) => {
-      if (p.status !== 'Rejected') {
-        const cat = p.category || 'General Fleet Operations';
-        categoryTotals[cat] = (categoryTotals[cat] || 0) + Number(p.amount || 0);
-      }
-    });
-
-    const colors = ['#075EE8', '#38BDF8', '#6366F1', '#F59E0B', '#10B981', '#EC4899', '#8B5CF6'];
-    const entries = Object.keys(categoryTotals).map((cat, idx) => ({
-      name: cat,
-      value: Math.round(categoryTotals[cat]),
-      color: colors[idx % colors.length]
-    }));
-
-    if (entries.length === 0) {
-      return [{ name: 'No Expenses Recorded', value: 1, color: '#E2E8F0' }];
-    }
-    return entries;
-  }, [payables]);
-
-  // Export CSV Handler
-  const handleExportCsv = () => {
+  const getExportDataset = () => {
     let filename = `PrimeRoute_${activeTab}_Report`;
     let rows = [];
 
@@ -480,47 +208,19 @@ export default function ReportsPage() {
         rows = vendorSpendingData;
       }
     }
+    return { filename, rows };
+  };
 
+  // Export CSV Handler
+  const handleExportCsv = () => {
+    const { filename, rows } = getExportDataset();
     const exportRows = rows && rows.length > 0 ? rows : [{ Status: 'No data records found for selected filter' }];
     exportToCsv(filename, exportRows);
   };
 
   // Export Excel Spreadsheet (.xls format with UTF-8 BOM for Microsoft Excel)
   const handleExportExcel = () => {
-    let filename = `PrimeRoute_${activeTab}_Report`;
-    let rows = [];
-
-    if (activeTab === 'overview' || activeTab === 'financial') {
-      filename = 'PrimeRoute_PnL_Financial_Statement';
-      rows = monthlyReportData;
-    } else if (activeTab === 'vehicles') {
-      filename = 'PrimeRoute_Vehicle_Profitability_Report';
-      rows = profitabilityData;
-    } else if (activeTab === 'maintenance') {
-      filename = 'PrimeRoute_Maintenance_Report';
-      rows = maintenanceReportData;
-    } else if (activeTab === 'more') {
-      if (moreReportType === 'drivers') {
-        filename = 'PrimeRoute_Driver_Statements';
-        rows = driverStatementsData;
-      } else if (moreReportType === 'receivables_payables') {
-        filename = 'PrimeRoute_AR_AP_Aging_Report';
-        rows = arAgingData;
-      } else if (moreReportType === 'tolls_tickets') {
-        filename = 'PrimeRoute_Tolls_Violations_Report';
-        rows = tollsSummaryData;
-      } else if (moreReportType === 'document_expiry') {
-        filename = 'PrimeRoute_Document_Expiry_Schedule';
-        rows = documentExpiryData;
-      } else if (moreReportType === 'contract_expiry') {
-        filename = 'PrimeRoute_Contract_Expiry_Pipeline';
-        rows = contractExpiryData;
-      } else if (moreReportType === 'vendor_spending') {
-        filename = 'PrimeRoute_Vendor_Spending_Report';
-        rows = vendorSpendingData;
-      }
-    }
-
+    const { filename, rows } = getExportDataset();
     const exportRows = rows && rows.length > 0 ? rows : [{ Status: 'No records found for current filter' }];
     const separator = '\t';
     const keys = Object.keys(exportRows[0]);
@@ -558,6 +258,12 @@ export default function ReportsPage() {
     }, 1000);
   };
 
+  const formatAxisCurrency = (v) => {
+    if (v === 0) return `${currencySymbol}0`;
+    if (Math.abs(v) >= 1000) return `${currencySymbol}${Math.round(v / 100) / 10}k`;
+    return `${currencySymbol}${v}`;
+  };
+
   return (
     <div className="space-y-6 animate-slide-up duration-300">
       {/* Print Specific CSS Rules */}
@@ -583,6 +289,7 @@ export default function ReportsPage() {
           <h1 className="text-2xl font-black text-[#0A1E42] tracking-tight flex items-center gap-2.5">
             <BarChart3 className="w-7 h-7 text-[#075EE8]" />
             Executive Reports &amp; Financial Telemetry
+            {isLoading && <Loader2 className="w-4 h-4 animate-spin text-[#075EE8]" />}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Audited P&amp;L, balance sheet, vehicle profitability, driver statements, and compliance analytics (Live Database)
@@ -591,16 +298,6 @@ export default function ReportsPage() {
 
         {/* Action Controls & Export Buttons */}
         <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            onClick={() => fetchLiveReportsData(true)}
-            disabled={isRefreshing}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-            title="Refresh reports from live database"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
-
           <button
             onClick={() => window.print()}
             className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all active:scale-95 cursor-pointer"
@@ -643,11 +340,17 @@ export default function ReportsPage() {
         </div>
       </div>
 
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          {errorMsg}
+        </div>
+      )}
+
       {/* KPI Stats - Loaded from Live Database */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           icon={TrendingUp}
-          label="Total Fleet Revenue (YTD)"
+          label={`Total Fleet Revenue (${reportData.dateRangeLabel || 'YTD'})`}
           value={formatCurrency(realRevenue)}
           change={activeRentalsCount > 0 ? `${activeRentalsCount} Active Contract${activeRentalsCount > 1 ? 's' : ''}` : 'No active contracts'}
           isPositive={realRevenue > 0}
@@ -679,9 +382,8 @@ export default function ReportsPage() {
         />
       </div>
 
-      {/* Primary Category Tabs & Filter Controls - Single unified segmented bar */}
+      {/* Primary Category Tabs & Filter Controls */}
       <div className="bg-white rounded-2xl p-1.5 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-2 overflow-x-auto no-scrollbar no-print">
-        {/* Navigation Tabs - Seamless segmented control */}
         <div className="flex items-center gap-1 shrink-0">
           {PRIMARY_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -706,7 +408,6 @@ export default function ReportsPage() {
 
         {/* Filter Controls: Vehicle & Date Selectors */}
         <div className="flex items-center gap-2 shrink-0 border-l border-slate-200/80 pl-2.5">
-          {/* Real Vehicle Filter Selector */}
           <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/70 px-2.5 py-1.5 rounded-xl hover:bg-slate-100/80 transition-colors">
             <Car className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <select
@@ -715,16 +416,15 @@ export default function ReportsPage() {
               className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
               title="Filter by Vehicle"
             >
-              <option value="All">All Vehicles ({totalVehiclesCount} Fleet Assets)</option>
-              {vehicles.map((v) => (
+              <option value="All">All Vehicles ({vehicleOptions.length} Fleet Assets)</option>
+              {vehicleOptions.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.year ? v.year + ' ' : ''}{v.make} {v.model} ({v.license_plate})
+                  {v.label}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Date Range Preset */}
           <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/70 px-2.5 py-1.5 rounded-xl hover:bg-slate-100/80 transition-colors">
             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <select
@@ -733,11 +433,12 @@ export default function ReportsPage() {
               className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
               title="Date Range"
             >
-              <option value="2025-YTD">Year to Date (2025)</option>
-              <option value="Q2-2025">Second Quarter (Q2)</option>
-              <option value="Q1-2025">First Quarter (Q1)</option>
+              <option value="YTD">Year to Date ({currentYear})</option>
+              <option value="This-Month">This Month ({currentMonthLabel})</option>
+              <option value="This-Quarter">Current Quarter ({currentQuarterLabel})</option>
               <option value="Last-30">Last 30 Days</option>
-              <option value="Full-2024">Full Year 2024</option>
+              <option value="Last-Year">Full Year {currentYear - 1}</option>
+              <option value="All-Time">All Time</option>
             </select>
           </div>
         </div>
@@ -745,7 +446,6 @@ export default function ReportsPage() {
 
       {/* =========================================================================
           TAB 1: OVERVIEW TAB
-          Includes: Key metrics, Monthly Revenue vs Expenses, Utilization Gauge
          ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
@@ -755,12 +455,12 @@ export default function ReportsPage() {
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h3 className="text-base font-extrabold text-[#0A1E42]">
-                    Monthly Revenue, Expenses &amp; Net Margin
+                    Monthly Revenue, Expenses &amp; Net Profit (Jan–Dec)
                   </h3>
-                  <p className="text-xs text-slate-500">Consolidated financial performance across active fleet operations</p>
+                  <p className="text-xs text-slate-500">Consolidated SQL monthly aggregation from ledger charges and expenses</p>
                 </div>
                 <span className={`text-xs font-bold px-2.5 py-1 rounded-lg ${
-                  realNetProfit > 0 ? 'text-emerald-600 bg-emerald-50' : 'text-slate-600 bg-slate-100'
+                  realNetProfit > 0 ? 'text-emerald-600 bg-emerald-50' : realNetProfit < 0 ? 'text-rose-600 bg-rose-50' : 'text-slate-600 bg-slate-100'
                 }`}>
                   {operatingMargin}% Margin
                 </span>
@@ -768,18 +468,18 @@ export default function ReportsPage() {
 
               <div className="w-full h-[280px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyReportData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <BarChart data={monthlyReportData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
                     <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 11 }} />
                     <YAxis
-                      domain={[0, 'auto']}
+                      domain={['auto', 'auto']}
                       axisLine={false}
                       tickLine={false}
                       tick={{ fill: '#64748B', fontSize: 11 }}
-                      tickFormatter={(v) => `$${v / 1000}k`}
+                      tickFormatter={formatAxisCurrency}
                     />
                     <Tooltip
-                      formatter={(val, name) => [`$${Number(val).toLocaleString()}`, name.toUpperCase()]}
+                      formatter={(val, name) => [formatCurrency(val), name]}
                       contentStyle={{
                         backgroundColor: '#071D49',
                         borderRadius: '10px',
@@ -808,14 +508,7 @@ export default function ReportsPage() {
                 <div className="py-6 flex flex-col items-center justify-center">
                   <div className="relative w-44 h-44 flex items-center justify-center">
                     <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                      <circle
-                        cx="50"
-                        cy="50"
-                        r="40"
-                        stroke="#F1F5F9"
-                        strokeWidth="12"
-                        fill="transparent"
-                      />
+                      <circle cx="50" cy="50" r="40" stroke="#F1F5F9" strokeWidth="12" fill="transparent" />
                       <circle
                         cx="50"
                         cy="50"
@@ -870,7 +563,6 @@ export default function ReportsPage() {
 
       {/* =========================================================================
           TAB 2: VEHICLES & UTILIZATION TAB
-          Includes: Real vehicles from database, rental revenue, maintenance costs
          ========================================================================= */}
       {activeTab === 'vehicles' && (
         <div className="space-y-6">
@@ -880,7 +572,7 @@ export default function ReportsPage() {
                 <h3 className="text-base font-extrabold text-[#0A1E42]">
                   Live Vehicle Operating Yield
                 </h3>
-                <p className="text-xs text-slate-500">Gross revenue vs net profit per registered vehicle in database</p>
+                <p className="text-xs text-slate-500">Actual ledger revenue vs net profit per registered vehicle in database</p>
               </div>
               <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">
                 {profitabilityData.length} Fleet Vehicles
@@ -897,9 +589,9 @@ export default function ReportsPage() {
                   <BarChart data={profitabilityData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 11 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 11 }} tickFormatter={(v) => `$${v / 1000}k`} />
+                    <YAxis domain={['auto', 'auto']} axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 11 }} tickFormatter={formatAxisCurrency} />
                     <Tooltip
-                      formatter={(val) => [`$${Number(val).toLocaleString()}`, 'Yield']}
+                      formatter={(val, name) => [formatCurrency(val), name]}
                       contentStyle={{
                         backgroundColor: '#071D49',
                         borderRadius: '10px',
@@ -916,14 +608,13 @@ export default function ReportsPage() {
             </div>
           </div>
 
-          {/* Revenue and Expenses by Vehicle Report */}
           <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] overflow-hidden">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="font-extrabold text-[#0A1E42] text-sm">
                   Vehicle-by-Vehicle Lifecycle Profitability &amp; Cost Ledger
                 </h3>
-                <p className="text-xs text-slate-500">Live breakdown of operating yield and maintenance upkeep per vehicle</p>
+                <p className="text-xs text-slate-500">Actual rental ledger yield, maintenance costs, and rental days per vehicle</p>
               </div>
               <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
                 Showing {profitabilityData.length} Units
@@ -935,10 +626,10 @@ export default function ReportsPage() {
                   <tr className="bg-[#F8FAFC] border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                     <th className="py-3 px-3">Vehicle</th>
                     <th className="py-3 px-3">Revenue</th>
-                    <th className="py-3 px-3">Maintenance</th>
+                    <th className="py-3 px-3">Maintenance / Costs</th>
                     <th className="py-3 px-3">Net Profit</th>
                     <th className="py-3 px-3">Status</th>
-                    <th className="py-3 px-3">RevPAC ($/day)</th>
+                    <th className="py-3 px-3">RevPAC ({currencySymbol}/day)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -956,12 +647,16 @@ export default function ReportsPage() {
                           <span className="text-[10px] text-slate-400 font-mono">{row.plate}</span>
                         </td>
                         <td className="py-3 px-3 font-mono font-bold text-slate-800">{formatCurrency(row.revenue)}</td>
-                        <td className="py-3 px-3 font-mono text-rose-600">-{formatCurrency(row.maintenance)}</td>
-                        <td className="py-3 px-3 font-mono font-extrabold text-emerald-600">{formatCurrency(row.netProfit)}</td>
+                        <td className="py-3 px-3 font-mono text-rose-600">
+                          {row.totalExpenses > 0 ? `-${formatCurrency(row.totalExpenses)}` : formatCurrency(0)}
+                        </td>
+                        <td className={`py-3 px-3 font-mono font-extrabold ${row.netProfit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          {formatCurrency(row.netProfit)}
+                        </td>
                         <td className="py-3 px-3">
                           <StatusBadge status={row.status} />
                         </td>
-                        <td className="py-3 px-3 font-mono font-bold text-[#075EE8]">${row.revPac}</td>
+                        <td className="py-3 px-3 font-mono font-bold text-[#075EE8]">{currencySymbol}{row.revPac}</td>
                       </tr>
                     ))
                   )}
@@ -974,7 +669,6 @@ export default function ReportsPage() {
 
       {/* =========================================================================
           TAB 3: FINANCIAL STATEMENTS TAB
-          Includes: Profit and Loss (P&L), Balance Sheet (summary), Expenses donut chart
          ========================================================================= */}
       {activeTab === 'financial' && (
         <div className="space-y-6">
@@ -983,32 +677,37 @@ export default function ReportsPage() {
               <h3 className="text-base font-extrabold text-[#0A1E42]">
                 Operating Expenses Breakdown (Donut)
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">Cost allocations across fleet asset lifecycle ({formatCurrency(realExpenses)} Total)</p>
+              <p className="text-xs text-slate-500 mt-0.5">Actual expenses grouped by DB category ({formatCurrency(realExpenses)} Total)</p>
 
               <div className="w-full h-[260px] flex items-center justify-center">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={expenseDonutData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={65}
-                      outerRadius={95}
-                      paddingAngle={3}
-                      dataKey="value"
-                    >
-                      {expenseDonutData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => `$${Number(value).toLocaleString()}`} />
-                    <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
-                  </PieChart>
-                </ResponsiveContainer>
+                {expenseDonutData.length === 0 ? (
+                  <div className="text-xs text-slate-400 font-medium">
+                    No expenses recorded for selected period.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={expenseDonutData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={65}
+                        outerRadius={95}
+                        paddingAngle={3}
+                        dataKey="value"
+                      >
+                        {expenseDonutData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip formatter={(value) => formatCurrency(value)} />
+                      <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </div>
 
-            {/* Quick Balance Snapshot */}
             <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] space-y-4">
               <h3 className="text-base font-extrabold text-[#0A1E42]">
                 Key Financial Telemetry
@@ -1025,13 +724,13 @@ export default function ReportsPage() {
                 <div className="p-3 bg-emerald-50 rounded-xl flex justify-between items-center">
                   <span className="font-bold text-emerald-900">EBITDA Net Profit:</span>
                   <span className={`font-mono font-black text-sm ${realNetProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {realNetProfit >= 0 ? '+' : ''}{formatCurrency(realNetProfit)}
+                    {realNetProfit > 0 ? '+' : ''}{formatCurrency(realNetProfit)}
                   </span>
                 </div>
                 <div className="p-3 bg-blue-50 rounded-xl flex justify-between items-center">
                   <span className="font-bold text-blue-900">Total Fleet Book Value:</span>
                   <span className="font-mono font-black text-blue-700 text-sm">
-                    {formatCurrency(totalVehiclesCount * 25000)}
+                    {formatCurrency(fleetBookValue)}
                   </span>
                 </div>
               </div>
@@ -1046,19 +745,18 @@ export default function ReportsPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-              {/* Operating Revenue */}
               <div className="space-y-3">
                 <h4 className="font-extrabold text-[#075EE8] uppercase tracking-wider text-xs border-b border-blue-100 pb-1.5">
                   Operating Fleet Revenue
                 </h4>
                 <div className="divide-y divide-slate-100 space-y-1.5">
                   <div className="flex justify-between py-1 pt-2">
-                    <span className="text-slate-600">Commercial Vehicle Rental Contracts:</span>
-                    <span className="font-mono font-bold text-slate-800">{formatCurrency(realRevenue)}</span>
+                    <span className="text-slate-600">Rental Leases &amp; Other Operational Charges:</span>
+                    <span className="font-mono font-bold text-slate-800">{formatCurrency(summary.rentalAndOtherRevenue)}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-slate-600">Tolls &amp; Administrative Surcharges:</span>
-                    <span className="font-mono font-bold text-slate-800">$0.00</span>
+                    <span className="text-slate-600">Tolls &amp; Violation Re-Charges:</span>
+                    <span className="font-mono font-bold text-slate-800">{formatCurrency(summary.tollRevenue)}</span>
                   </div>
                   <div className="flex justify-between py-2 font-bold text-sm text-[#075EE8] bg-blue-50/50 px-2.5 rounded-xl">
                     <span>Gross Operating Income:</span>
@@ -1067,7 +765,6 @@ export default function ReportsPage() {
                 </div>
               </div>
 
-              {/* Operating Expenses */}
               <div className="space-y-3">
                 <h4 className="font-extrabold text-rose-600 uppercase tracking-wider text-xs border-b border-rose-100 pb-1.5">
                   Operating &amp; Direct Fleet Expenses
@@ -1076,13 +773,13 @@ export default function ReportsPage() {
                   <div className="flex justify-between py-1 pt-2">
                     <span className="text-slate-600">Fleet Maintenance &amp; Repair Payables:</span>
                     <span className="font-mono font-bold text-slate-800">
-                      ({formatCurrency(payables.filter(p => p.category?.toLowerCase().includes('maint')).reduce((s, p) => s + Number(p.amount || 0), 0))})
+                      ({formatCurrency(summary.maintenanceExpensesTotal)})
                     </span>
                   </div>
                   <div className="flex justify-between py-1">
                     <span className="text-slate-600">Fleet Fuel, Insurance &amp; Operations:</span>
                     <span className="font-mono font-bold text-slate-800">
-                      ({formatCurrency(payables.filter(p => !p.category?.toLowerCase().includes('maint')).reduce((s, p) => s + Number(p.amount || 0), 0))})
+                      ({formatCurrency(summary.operationsExpensesTotal)})
                     </span>
                   </div>
                   <div className="flex justify-between py-2 font-bold text-sm text-rose-600 bg-rose-50/50 px-2.5 rounded-xl">
@@ -1093,13 +790,19 @@ export default function ReportsPage() {
               </div>
             </div>
 
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between text-emerald-900">
+            <div className={`p-4 rounded-2xl flex items-center justify-between border ${
+              realNetProfit >= 0
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
+            }`}>
               <div>
                 <p className="text-sm font-extrabold">Net Operating Profit (EBITDA)</p>
-                <p className="text-xs text-emerald-700">{operatingMargin}% operating margin across {totalVehiclesCount} fleet assets</p>
+                <p className={`text-xs ${realNetProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {operatingMargin}% operating margin across {totalVehiclesCount} fleet assets
+                </p>
               </div>
               <span className={`text-2xl font-black font-mono ${realNetProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                {realNetProfit >= 0 ? '+' : ''}{formatCurrency(realNetProfit)}
+                {realNetProfit > 0 ? '+' : ''}{formatCurrency(realNetProfit)}
               </span>
             </div>
           </div>
@@ -1108,7 +811,7 @@ export default function ReportsPage() {
           <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] overflow-hidden p-6 space-y-6">
             <div>
               <h3 className="font-extrabold text-[#0A1E42] text-base">Corporate Balance Sheet (Summary)</h3>
-              <p className="text-xs text-slate-500">Live Snapshot • Consolidated Fleet Asset &amp; Liability Statement</p>
+              <p className="text-xs text-slate-500">Live Snapshot • Actual Asset Purchase Cost, Cash Flow, AR/AP &amp; Deposit Escrow</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
@@ -1116,19 +819,21 @@ export default function ReportsPage() {
                 <h4 className="font-bold text-[#0A1E42] uppercase text-xs border-b pb-1">Assets</h4>
                 <div className="flex justify-between py-1 border-b border-slate-200">
                   <span>Fleet Vehicles Book Value ({totalVehiclesCount} Units):</span>
-                  <span className="font-mono font-bold text-slate-800">{formatCurrency(totalVehiclesCount * 25000)}</span>
+                  <span className="font-mono font-bold text-slate-800">{formatCurrency(fleetBookValue)}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-200">
-                  <span>Cash &amp; Bank Operating Accounts:</span>
-                  <span className="font-mono font-bold text-slate-800">{formatCurrency(realRevenue > 0 ? realRevenue * 0.7 : 0)}</span>
+                  <span>Net Operating Cash Flow (Collections - Paid Opex):</span>
+                  <span className={`font-mono font-bold ${netCashOperating < 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                    {formatCurrency(netCashOperating)}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-200">
-                  <span>Accounts Receivable (Driver Balances):</span>
+                  <span>Accounts Receivable (Open Balances):</span>
                   <span className="font-mono font-bold text-slate-800">{formatCurrency(realAR)}</span>
                 </div>
                 <div className="flex justify-between py-2 font-bold text-sm text-[#075EE8]">
                   <span>Total Corporate Assets:</span>
-                  <span className="font-mono">{formatCurrency((totalVehiclesCount * 25000) + (realRevenue * 0.7) + realAR)}</span>
+                  <span className="font-mono">{formatCurrency(totalAssets)}</span>
                 </div>
               </div>
 
@@ -1136,19 +841,19 @@ export default function ReportsPage() {
                 <h4 className="font-bold text-[#0A1E42] uppercase text-xs border-b pb-1">Liabilities &amp; Equity</h4>
                 <div className="flex justify-between py-1 border-b border-slate-200">
                   <span>Driver Refundable Security Deposit Escrow:</span>
-                  <span className="font-mono font-bold text-blue-600">{formatCurrency(drivers.reduce((s, d) => s + Number(d.deposit || 1000), 0))}</span>
+                  <span className="font-mono font-bold text-blue-600">{formatCurrency(depositEscrowLiability)}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-200">
-                  <span>Accounts Payable (Vendor Unpaid Invoices):</span>
+                  <span>Accounts Payable (Unpaid Vendor Invoices):</span>
                   <span className="font-mono font-bold text-slate-800">{formatCurrency(realAP)}</span>
                 </div>
                 <div className="flex justify-between py-2 font-bold text-sm text-slate-800">
                   <span>Total Liabilities:</span>
-                  <span className="font-mono">{formatCurrency((drivers.length * 1000) + realAP)}</span>
+                  <span className="font-mono">{formatCurrency(totalLiabilities)}</span>
                 </div>
-                <div className="flex justify-between py-2 font-extrabold text-sm text-emerald-600 border-t border-slate-300">
+                <div className={`flex justify-between py-2 font-extrabold text-sm border-t border-slate-300 ${totalOwnerEquity >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                   <span>Total Owner Equity:</span>
-                  <span className="font-mono">{formatCurrency(Math.max(0, ((totalVehiclesCount * 25000) + (realRevenue * 0.7) + realAR) - ((drivers.length * 1000) + realAP)))}</span>
+                  <span className="font-mono">{formatCurrency(totalOwnerEquity)}</span>
                 </div>
               </div>
             </div>
@@ -1158,7 +863,6 @@ export default function ReportsPage() {
 
       {/* =========================================================================
           TAB 4: MAINTENANCE & SERVICE TAB
-          Includes: Real maintenance from database payables
          ========================================================================= */}
       {activeTab === 'maintenance' && (
         <div className="space-y-6">
@@ -1168,7 +872,7 @@ export default function ReportsPage() {
                 <h3 className="font-extrabold text-[#0A1E42] text-sm">
                   Maintenance &amp; Workshop Repair Telemetry
                 </h3>
-                <p className="text-xs text-slate-500">Live service orders, repair expenses, parts vs. labor costs from database</p>
+                <p className="text-xs text-slate-500">Live service records directly from maintenance_records table</p>
               </div>
               <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">
                 Records: {maintenanceReportData.length} Orders
@@ -1182,15 +886,16 @@ export default function ReportsPage() {
                     <th className="py-3 px-4">Order ID &amp; Date</th>
                     <th className="py-3 px-4">Vehicle</th>
                     <th className="py-3 px-4">Service Description</th>
+                    <th className="py-3 px-4">Odometer</th>
                     <th className="py-3 px-4">Workshop Facility</th>
-                    <th className="py-3 px-4">Total Amount</th>
+                    <th className="py-3 px-4">Actual Cost</th>
                     <th className="py-3 px-4">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {maintenanceReportData.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="py-8 text-center text-slate-400 font-medium">
+                      <td colSpan="7" className="py-8 text-center text-slate-400 font-medium">
                         No maintenance service records recorded in database yet.
                       </td>
                     </tr>
@@ -1199,12 +904,15 @@ export default function ReportsPage() {
                       <tr key={m.id} className="hover:bg-blue-50/20 transition-colors">
                         <td className="py-3 px-4">
                           <span className="font-mono font-bold text-blue-700 block">{m.id}</span>
-                          <span className="text-[10px] text-slate-400">{formatDate(m.completedDate)}</span>
+                          <span className="text-[10px] text-slate-400">{m.completedDate ? formatDate(m.completedDate) : '—'}</span>
                         </td>
                         <td className="py-3 px-4 font-bold text-[#0A1E42]">{m.vehicle}</td>
                         <td className="py-3 px-4 text-slate-700 font-medium">{m.type}</td>
+                        <td className="py-3 px-4 font-mono text-slate-600">
+                          {m.odometer ? `${m.odometer.toLocaleString()} mi` : '—'}
+                        </td>
                         <td className="py-3 px-4 text-slate-600">{m.shop}</td>
-                        <td className="py-3 px-4 font-mono font-extrabold text-[#0A1E42]">${m.total}</td>
+                        <td className="py-3 px-4 font-mono font-extrabold text-[#0A1E42]">{formatCurrency(m.total)}</td>
                         <td className="py-3 px-4">
                           <StatusBadge status={m.status} />
                         </td>
@@ -1220,11 +928,9 @@ export default function ReportsPage() {
 
       {/* =========================================================================
           TAB 5: SPECIALIZED REPORTS (MORE)
-          Includes: Driver statements, Receivables/payables, Tolls/tickets, Document expiry, Contract expiry, Vendor spending
          ========================================================================= */}
       {activeTab === 'more' && (
         <div className="space-y-6">
-          {/* Sub-Report Navigation Selector */}
           <div className="bg-white rounded-2xl p-3 border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] flex items-center gap-2 flex-wrap w-full no-print">
             {MORE_REPORT_TYPES.map((sub) => {
               const Icon = sub.icon;
@@ -1253,7 +959,7 @@ export default function ReportsPage() {
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h3 className="font-extrabold text-[#0A1E42] text-sm">Driver Earnings, Charges &amp; Statements</h3>
-                  <p className="text-xs text-slate-500">Live driver balances and active contract lease deductions</p>
+                  <p className="text-xs text-slate-500">Live driver balances, lease rates, and actual security escrow from database</p>
                 </div>
                 <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
                   {driverStatementsData.length} Drivers in Database
@@ -1265,7 +971,7 @@ export default function ReportsPage() {
                     <tr className="bg-[#F8FAFC] border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                       <th className="py-3 px-4">Driver Name &amp; ID</th>
                       <th className="py-3 px-4">Assigned Vehicle</th>
-                      <th className="py-3 px-4">Weekly Lease Deduction</th>
+                      <th className="py-3 px-4">Weekly Lease Rate</th>
                       <th className="py-3 px-4">Outstanding Balance</th>
                       <th className="py-3 px-4">Security Escrow</th>
                       <th className="py-3 px-4">Status</th>
@@ -1287,11 +993,13 @@ export default function ReportsPage() {
                             <span className="text-[10px] text-slate-400 font-mono">{d.id} • {d.contract}</span>
                           </td>
                           <td className="py-3 px-4 text-slate-700">{d.vehicle}</td>
-                          <td className="py-3 px-4 font-mono text-rose-600">-{formatCurrency(d.rentDeduction)}</td>
-                          <td className="py-3 px-4 font-mono font-extrabold text-slate-800">{formatCurrency(d.netPayout)}</td>
+                          <td className="py-3 px-4 font-mono text-slate-700">{formatCurrency(d.weeklyRate)}/wk</td>
+                          <td className={`py-3 px-4 font-mono font-extrabold ${d.outstandingBalance > 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                            {formatCurrency(d.outstandingBalance)}
+                          </td>
                           <td className="py-3 px-4 font-mono font-bold text-blue-700">{formatCurrency(d.depositBalance)}</td>
                           <td className="py-3 px-4">
-                            <StatusBadge status={d.status === 'Current' ? 'Active' : 'Under Review'} />
+                            <StatusBadge status={d.status} />
                           </td>
                           <td className="py-3 px-4 text-right">
                             <button
@@ -1310,12 +1018,12 @@ export default function ReportsPage() {
             </div>
           )}
 
-          {/* Sub-Report 2: Receivables / Payables (AR/AP) */}
+          {/* Sub-Report 2: Receivables / Payables (AR/AP) Due-Date Aging */}
           {moreReportType === 'receivables_payables' && (
             <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_2px_12px_rgba(7,29,73,0.04)] overflow-hidden p-6 space-y-6">
               <div>
                 <h3 className="font-extrabold text-[#0A1E42] text-base">Receivables &amp; Payables Aging Summary (AR / AP)</h3>
-                <p className="text-xs text-slate-500">Live aging breakdown of driver AR and vendor AP from database</p>
+                <p className="text-xs text-slate-500">Computed from actual invoice / balance dates and vendor payable due-dates</p>
               </div>
 
               <div className="overflow-x-auto">
@@ -1329,16 +1037,19 @@ export default function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {arAgingData.map((row) => (
-                      <tr key={row.period} className="hover:bg-blue-50/20">
-                        <td className="py-3 px-4 font-bold text-[#0A1E42]">{row.period}</td>
-                        <td className="py-3 px-4 font-mono font-bold text-blue-700">{formatCurrency(row.receivables)}</td>
-                        <td className="py-3 px-4 font-mono font-bold text-rose-600">{formatCurrency(row.payables)}</td>
-                        <td className="py-3 px-4 font-mono font-extrabold text-emerald-600">
-                          +{formatCurrency(row.receivables - row.payables)}
-                        </td>
-                      </tr>
-                    ))}
+                    {arAgingData.map((row) => {
+                      const spread = row.receivables - row.payables;
+                      return (
+                        <tr key={row.period} className="hover:bg-blue-50/20">
+                          <td className="py-3 px-4 font-bold text-[#0A1E42]">{row.period}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-blue-700">{formatCurrency(row.receivables)}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-rose-600">{formatCurrency(row.payables)}</td>
+                          <td className={`py-3 px-4 font-mono font-extrabold ${spread >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                            {spread > 0 ? '+' : ''}{formatCurrency(spread)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1351,10 +1062,10 @@ export default function ReportsPage() {
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h3 className="font-extrabold text-[#0A1E42] text-sm">Tolls &amp; Violations Reconciliation Ledger</h3>
-                  <p className="text-xs text-slate-500">Live toll citations and violations from database</p>
+                  <p className="text-xs text-slate-500">Live toll citations and violations grouped by authority from tolls_tickets table</p>
                 </div>
                 <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
-                  {tollsSummaryData.length} Records
+                  {tollsSummaryData.length} Authorities
                 </span>
               </div>
               <div className="overflow-x-auto">
@@ -1365,14 +1076,15 @@ export default function ReportsPage() {
                       <th className="py-3 px-4">Citations</th>
                       <th className="py-3 px-4">Incurred Amount</th>
                       <th className="py-3 px-4">Recovered from Drivers</th>
-                      <th className="py-3 px-4">Admin Fees Earned</th>
+                      <th className="py-3 px-4">Admin Fees</th>
+                      <th className="py-3 px-4">Balance Due</th>
                       <th className="py-3 px-4">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {tollsSummaryData.length === 0 ? (
                       <tr>
-                        <td colSpan="6" className="py-8 text-center text-slate-400 font-medium">
+                        <td colSpan="7" className="py-8 text-center text-slate-400 font-medium">
                           No tolls or violation records recorded in database yet.
                         </td>
                       </tr>
@@ -1380,10 +1092,11 @@ export default function ReportsPage() {
                       tollsSummaryData.map((t, idx) => (
                         <tr key={idx} className="hover:bg-blue-50/20">
                           <td className="py-3 px-4 font-bold text-[#0A1E42]">{t.authority}</td>
-                          <td className="py-3 px-4 font-mono">{t.citations} Tickets</td>
-                          <td className="py-3 px-4 font-mono font-bold text-slate-800">${t.incurredAmount.toFixed(2)}</td>
-                          <td className="py-3 px-4 font-mono font-bold text-emerald-600">${t.recoveredFromDrivers.toFixed(2)}</td>
-                          <td className="py-3 px-4 font-mono font-bold text-blue-700">+${t.adminFeesCollected.toFixed(2)}</td>
+                          <td className="py-3 px-4 font-mono">{t.citations} Ticket{t.citations === 1 ? '' : 's'}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-slate-800">{formatCurrency(t.incurredAmount)}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-emerald-600">{formatCurrency(t.recoveredFromDrivers)}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-blue-700">+{formatCurrency(t.adminFeesCollected)}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-rose-600">{formatCurrency(t.outstandingBalance)}</td>
                           <td className="py-3 px-4">
                             <StatusBadge status={t.status} />
                           </td>
@@ -1402,7 +1115,7 @@ export default function ReportsPage() {
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h3 className="font-extrabold text-[#0A1E42] text-sm">Regulatory Document Expiration Schedule</h3>
-                  <p className="text-xs text-slate-500">Live regulatory documents from Documents Vault with expiry dates</p>
+                  <p className="text-xs text-slate-500">Live regulatory documents from Documents Vault</p>
                 </div>
                 <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">
                   {documentExpiryData.length} Vault Documents
@@ -1474,7 +1187,7 @@ export default function ReportsPage() {
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h3 className="font-extrabold text-[#0A1E42] text-sm">Commercial Lease Contract Expiration Pipeline</h3>
-                  <p className="text-xs text-slate-500">Live active lease contracts from database with upcoming end dates</p>
+                  <p className="text-xs text-slate-500">Live lease contracts from rentals table</p>
                 </div>
                 <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">
                   {contractExpiryData.length} Contracts
@@ -1507,8 +1220,8 @@ export default function ReportsPage() {
                           <td className="py-3 px-4 font-mono font-bold text-blue-700">{c.contractId}</td>
                           <td className="py-3 px-4 font-bold text-[#0A1E42]">{c.customer}</td>
                           <td className="py-3 px-4 text-slate-700">{c.vehicle}</td>
-                          <td className="py-3 px-4 font-mono font-bold text-slate-800">${c.weeklyRate}/wk</td>
-                          <td className="py-3 px-4 font-mono text-slate-800">{formatDate(c.expiryDate)}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-slate-800">{formatCurrency(c.weeklyRate)}/wk</td>
+                          <td className="py-3 px-4 font-mono text-slate-800">{c.expiryDate ? formatDate(c.expiryDate) : '—'}</td>
                           <td className="py-3 px-4">
                             <span
                               className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
@@ -1522,7 +1235,7 @@ export default function ReportsPage() {
                               {c.daysRemaining} days
                             </span>
                           </td>
-                          <td className="py-3 px-4 font-mono text-slate-700">${c.depositHeld}</td>
+                          <td className="py-3 px-4 font-mono text-slate-700">{formatCurrency(c.depositHeld)}</td>
                           <td className="py-3 px-4 font-semibold text-slate-700">{c.renewalStatus}</td>
                         </tr>
                       ))
@@ -1539,7 +1252,7 @@ export default function ReportsPage() {
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h3 className="font-extrabold text-[#0A1E42] text-sm">Vendor &amp; Supplier Expenditure Ledger</h3>
-                  <p className="text-xs text-slate-500">Live vendor spending across mechanics, parts suppliers, and insurance from database</p>
+                  <p className="text-xs text-slate-500">Live vendor spending aggregated from expenses table</p>
                 </div>
                 <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
                   {vendorSpendingData.length} Registered Vendors
@@ -1570,7 +1283,7 @@ export default function ReportsPage() {
                           <td className="py-3 px-4 font-bold text-[#0A1E42]">{v.vendor}</td>
                           <td className="py-3 px-4 font-semibold text-slate-700">{v.category}</td>
                           <td className="py-3 px-4 font-mono font-extrabold text-[#0A1E42]">{formatCurrency(v.ytdSpend)}</td>
-                          <td className="py-3 px-4 font-mono text-slate-600">{v.invoiceCount} invoices</td>
+                          <td className="py-3 px-4 font-mono text-slate-600">{v.invoiceCount} invoice{v.invoiceCount === 1 ? '' : 's'}</td>
                           <td className="py-3 px-4 font-medium text-slate-700">{v.paymentTerms}</td>
                           <td className="py-3 px-4">
                             <StatusBadge status={v.status} />

@@ -36,7 +36,7 @@ export default function UsersAndRolesPage({ onNavigateHome, onOpenRoleSwitcher }
 
   const [selectedUserId, setSelectedUserId] = useState(() => {
     const list = loadStoredUsers();
-    return list[0]?.id || 'USR-001';
+    return list[0]?.id || '';
   });
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -143,20 +143,33 @@ export default function UsersAndRolesPage({ onNavigateHome, onOpenRoleSwitcher }
         const json = await res.json().catch(() => ({}));
         if (json?.data?.items && Array.isArray(json.data.items) && json.data.items.length > 0) {
           if (!isCancelled) {
-            const mapped = json.data.items.map((u) => ({
-              id: String(u.id),
-              name: u.name,
-              firstName: u.name?.split(' ')[0] || '',
-              lastName: u.name?.split(' ').slice(1).join(' ') || '',
-              email: u.email,
-              phone: u.phone,
-              role: u.role,
-              department: u.department || 'Fleet Operations',
-              title: u.title || (u.role === 'owner' ? 'Owner & Managing Director' : 'Operations Director'),
-              status: u.status === 'active' || u.status === 'Active' ? 'Active' : 'Inactive',
-              lastLogin: u.lastLogin || 'Today, 10:42 AM',
-              avatar: u.avatar || `https://images.unsplash.com/photo-${1534528741775 + Number(u.id)}?w=120&auto=format&fit=crop&q=80`
-            }));
+            const mapped = json.data.items.map((u) => {
+              const roleTitleMap = {
+                owner: 'Owner & Managing Director',
+                secondary_admin: 'Secondary Administrator',
+                finance: 'Finance & Accounting',
+                fleet_maintenance: 'Fleet & Maintenance',
+                rental_operations: 'Rental & Operations',
+                readonly_manager: 'Read-Only Manager',
+              };
+              const rawActivity = u.lastLogin || u.updated_at;
+              return {
+                id: String(u.id),
+                name: u.name,
+                firstName: u.name?.split(' ')[0] || '',
+                lastName: u.name?.split(' ').slice(1).join(' ') || '',
+                email: u.email,
+                phone: u.phone,
+                role: u.role,
+                department: u.department || '—',
+                title: u.title || roleTitleMap[u.role] || u.role || 'Staff',
+                status: u.status === 'active' || u.status === 'Active' ? 'Active' : 'Inactive',
+                lastLogin: rawActivity
+                  ? new Date(rawActivity).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                  : 'Never',
+                avatar: u.avatar || ''
+              };
+            });
 
             // Deduplicate by email
             const uniqueUsers = [];

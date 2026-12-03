@@ -6,72 +6,42 @@ export default function UpcomingRemindersCard({ onNavigate, reminders: propRemin
   const canMaintenance = usePermission('maintenance', 'view').can;
   const canDocuments = usePermission('documents', 'view').can;
   const canRentals = usePermission('rentals', 'view').can;
+  const canInsurance = usePermission('insurance', 'view').can;
 
-  const reminders = [
-    {
-      id: 'rem-oil-1',
-      title: 'Toyota Camry SE',
-      subtitle: '5,000 mi Synthetic Oil & Filter Service',
-      category: 'Oil Change',
-      date: 'Jul 18',
-      isUrgent: true,
-      icon: Wrench,
-      categoryColor: 'bg-amber-50 text-amber-700 border-amber-200',
-      link: 'maintenance',
-      visible: canMaintenance,
-    },
-    {
-      id: 'rem-ins-1',
-      title: 'Tesla Model 3',
-      subtitle: 'Commercial Auto Policy #TRV-8821 Renewal',
-      category: 'Insurance Renewal',
-      date: 'Jul 24',
-      isUrgent: false,
-      icon: Shield,
-      categoryColor: 'bg-blue-50 text-blue-700 border-blue-200',
-      link: 'documents',
-      visible: canDocuments,
-    },
-    {
-      id: 'rem-contract-1',
-      title: 'Marcus Vance (Camry)',
-      subtitle: 'Contract RNT-2024-089 Monthly Lease Expiry',
-      category: 'Contract Expiry',
-      date: 'Jul 31',
-      isUrgent: true,
-      icon: FileSpreadsheet,
-      categoryColor: 'bg-purple-50 text-purple-700 border-purple-200',
-      link: 'rentals',
-      visible: canRentals,
-    },
-    {
-      id: 'rem-oil-2',
-      title: 'Honda Accord Sport',
-      subtitle: 'Transmission Fluid & 21-pt Safety Check',
-      category: 'Oil & Fluids',
-      date: 'Aug 04',
-      isUrgent: false,
-      icon: Wrench,
-      categoryColor: 'bg-amber-50 text-amber-700 border-amber-200',
-      link: 'maintenance',
-      visible: canMaintenance,
-    },
-  ];
+  const dynamicReminders = Array.isArray(propReminders)
+    ? propReminders.map((r) => {
+        const targetTab = r.targetTab || 'rentals';
+        const isMaint = targetTab === 'maintenance';
+        const isIns = targetTab === 'insurance';
+        const isDoc = targetTab === 'documents';
+        const IconComp = isMaint ? Wrench : (isIns || isDoc) ? Shield : FileSpreadsheet;
+        const badgeCls = isMaint
+          ? 'bg-amber-50 text-amber-700 border-amber-200'
+          : (isIns || isDoc)
+            ? 'bg-blue-50 text-blue-700 border-blue-200'
+            : 'bg-purple-50 text-purple-700 border-purple-200';
+        const hasPerm = isMaint
+          ? canMaintenance
+          : isIns
+            ? canInsurance
+            : isDoc
+              ? canDocuments
+              : canRentals;
 
-  const dynamicReminders = propReminders && Array.isArray(propReminders)
-    ? propReminders.map((r) => ({
-        id: `rem-${r.id}`,
-        title: r.vehicle,
-        subtitle: r.description,
-        category: r.category,
-        date: r.date,
-        isUrgent: r.urgency === 'high',
-        icon: FileSpreadsheet,
-        categoryColor: 'bg-purple-50 text-purple-700 border-purple-200',
-        link: 'rentals',
-        visible: true,
-      }))
-    : reminders;
+        return {
+          id: `rem-${r.id}`,
+          title: r.vehicle,
+          subtitle: r.description,
+          category: r.category,
+          date: r.date,
+          isUrgent: r.urgency === 'high',
+          icon: IconComp,
+          categoryColor: badgeCls,
+          link: targetTab,
+          visible: hasPerm,
+        };
+      })
+    : [];
 
   const visibleReminders = dynamicReminders.filter((r) => r.visible);
 

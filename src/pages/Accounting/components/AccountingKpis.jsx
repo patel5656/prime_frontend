@@ -12,14 +12,40 @@ import StatCard from '../../../components/common/StatCard';
 import { formatCurrency } from '../../../utils/formatters';
 
 export default function AccountingKpis({
-  totalIncome,
-  totalExpenses,
-  netProfit,
-  totalPending,
-  totalEscrowLiability = 2100,
+  totalIncome = 0,
+  totalExpenses = 0,
+  netProfit = 0,
+  totalPending = 0,
+  totalEscrowLiability = 0,
+  stats = null,
+  invoicesCount = 0,
   onTraceMetric
 }) {
   const [showTooltip, setShowTooltip] = useState(false);
+
+  const revenueChange = stats?.revenueChange || '0% MoM';
+  const expensesChange = stats?.expensesChange || '0% MoM';
+  const profitChange = stats?.profitChange || '0% MoM';
+  const openInvCount = stats?.counts?.openInvoices ?? invoicesCount ?? 0;
+  const dueDriversCount = stats?.counts?.dueDrivers ?? 0;
+  const pendingChangeLabel = openInvCount > 0
+    ? `${openInvCount} Open Invoice${openInvCount === 1 ? '' : 's'}`
+    : dueDriversCount > 0
+      ? `${dueDriversCount} Driver Balance${dueDriversCount === 1 ? '' : 's'} Due`
+      : '0 Open Invoices';
+
+  const revRatio = totalIncome + totalExpenses > 0
+    ? Math.min(100, Math.round((totalIncome / (totalIncome + totalExpenses)) * 100))
+    : 0;
+  const expRatio = totalIncome + totalExpenses > 0
+    ? Math.min(100, Math.round((totalExpenses / (totalIncome + totalExpenses)) * 100))
+    : 0;
+  const profitRatio = totalIncome > 0
+    ? Math.min(100, Math.max(0, Math.round((netProfit / totalIncome) * 100)))
+    : 0;
+  const arRatio = totalIncome > 0
+    ? Math.min(100, Math.round((totalPending / totalIncome) * 100))
+    : 0;
 
   return (
     <div className="space-y-2">
@@ -34,15 +60,15 @@ export default function AccountingKpis({
             title="Operating Revenue"
             value={formatCurrency(totalIncome)}
             prefix=""
-            change="+15.8% YTD"
-            isPositive={true}
+            change={revenueChange}
+            isPositive={stats?.isRevenuePositive !== false}
             icon={TrendingUp}
             iconColor="text-emerald-600"
             iconBg="bg-emerald-50/90 border border-emerald-100"
             badge="🔍 Traceable"
             badgeColor="bg-emerald-50 text-emerald-700 border-emerald-200/80"
             subtitle="Excludes Escrow Deposits"
-            progress={90}
+            progress={revRatio}
             progressColor="bg-emerald-500"
           />
         </div>
@@ -57,15 +83,15 @@ export default function AccountingKpis({
             title="Total Expenses"
             value={formatCurrency(totalExpenses)}
             prefix=""
-            change="+6.2% YTD"
-            isPositive={false}
+            change={expensesChange}
+            isPositive={stats?.isExpensesPositive !== false}
             icon={Wallet}
             iconColor="text-[#075EE8]"
             iconBg="bg-blue-50/90 border border-blue-100"
             badge="🔍 Traceable"
             badgeColor="bg-blue-50 text-[#075EE8] border-blue-200/80"
             subtitle="Fuel, Fleet & Maintenance"
-            progress={55}
+            progress={expRatio}
             progressColor="bg-[#075EE8]"
           />
         </div>
@@ -80,7 +106,7 @@ export default function AccountingKpis({
             title="Net Profit"
             value={formatCurrency(netProfit)}
             prefix=""
-            change="+18.4% YTD"
+            change={profitChange}
             isPositive={netProfit >= 0}
             icon={TrendingUp}
             iconColor="text-[#075EE8]"
@@ -88,8 +114,8 @@ export default function AccountingKpis({
             badge="🔍 Traceable"
             badgeColor="bg-emerald-50 text-emerald-700 border-emerald-200/80"
             subtitle="Operational Cashflow"
-            progress={75}
-            progressColor="bg-emerald-600"
+            progress={profitRatio}
+            progressColor={netProfit >= 0 ? 'bg-emerald-600' : 'bg-rose-500'}
           />
         </div>
 
@@ -103,15 +129,15 @@ export default function AccountingKpis({
             title="Pending AR"
             value={formatCurrency(totalPending)}
             prefix=""
-            change="4 Invoices"
-            isPositive={false}
+            change={pendingChangeLabel}
+            isPositive={openInvCount === 0 && dueDriversCount === 0}
             icon={Clock}
             iconColor="text-amber-600"
             iconBg="bg-amber-50/90 border border-amber-100"
             badge="🔍 Traceable"
             badgeColor="bg-amber-50 text-amber-700 border-amber-200/80"
-            subtitle="Awaiting Settlement"
-            progress={30}
+            subtitle="Open Invoices Balance"
+            progress={arRatio}
             progressColor="bg-amber-500"
           />
         </div>

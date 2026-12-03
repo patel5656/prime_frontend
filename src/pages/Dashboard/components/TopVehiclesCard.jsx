@@ -37,37 +37,45 @@ export default function TopVehiclesCard({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100/60 text-xs">
-            {displayedTopVehicles.map((car, idx) => (
-              <tr
-                key={car.id || `top-veh-${car.rank || idx}`}
-                onClick={() => {
-                  if (onViewVehicle) onViewVehicle(car);
-                  else onNavigate('vehicles');
-                }}
-                className="hover:bg-blue-50/40 cursor-pointer group transition-all duration-200"
-              >
-                <td className="py-2.5 pr-2 font-medium text-slate-400 group-hover:text-slate-600">{car.rank}</td>
-                <td className="py-2.5 px-2">
-                  <div className="flex items-center gap-2.5">
-                    <SafeImage
-                      src={car.image}
-                      alt={car.name}
-                      type="vehicle"
-                      className="w-10 h-7 object-cover rounded-md border border-slate-100 shrink-0 transition-transform duration-200 group-hover:scale-108"
-                    />
-                    <span className="font-bold text-[#0A1E42] group-hover:text-[#075EE8] transition-colors truncate max-w-[120px]">
-                      {car.name}
-                    </span>
-                  </div>
-                </td>
-                <td className="py-2.5 px-2 text-right font-bold text-[#0A1E42]">
-                  {formatCurrency(car.revenue)}
-                </td>
-                <td className="py-2.5 pl-2 text-right font-bold text-emerald-600">
-                  {formatCurrency(car.profit)}
+            {displayedTopVehicles.length === 0 ? (
+              <tr>
+                <td colSpan="4" className="py-6 text-center text-slate-400 text-xs">
+                  No vehicle performance records found.
                 </td>
               </tr>
-            ))}
+            ) : (
+              displayedTopVehicles.map((car, idx) => (
+                <tr
+                  key={car.id || `top-veh-${car.rank || idx}`}
+                  onClick={() => {
+                    if (onViewVehicle) onViewVehicle(car);
+                    else onNavigate('vehicles');
+                  }}
+                  className="hover:bg-blue-50/40 cursor-pointer group transition-all duration-200"
+                >
+                  <td className="py-2.5 pr-2 font-medium text-slate-400 group-hover:text-slate-600">{car.rank}</td>
+                  <td className="py-2.5 px-2">
+                    <div className="flex items-center gap-2.5">
+                      <SafeImage
+                        src={car.image}
+                        alt={car.name}
+                        fallbackType="vehicle"
+                        className="w-10 h-7 object-cover rounded-md border border-slate-100 shrink-0 transition-transform duration-200 group-hover:scale-108"
+                      />
+                      <span className="font-bold text-[#0A1E42] group-hover:text-[#075EE8] transition-colors truncate max-w-[120px]">
+                        {car.name}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-bold text-[#0A1E42]">
+                    {formatCurrency(car.revenue)}
+                  </td>
+                  <td className={`py-2.5 pl-2 text-right font-bold ${Number(car.profit) < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {formatCurrency(car.profit)}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

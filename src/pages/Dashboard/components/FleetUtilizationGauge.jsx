@@ -1,14 +1,17 @@
 import React from 'react';
-import { Gauge, TrendingUp, Target, Activity } from 'lucide-react';
+import { Gauge, TrendingUp, TrendingDown } from 'lucide-react';
 
 export default function FleetUtilizationGauge({
-  utilizationRate = 71,
-  activeCount = 46,
-  totalCount = 65,
+  utilizationRate = 0,
+  utilizationChange = '0% MoM',
+  isPositive = true,
+  activeCount = 0,
+  totalCount = 0,
   targetRate = 85,
 }) {
   // Clamp rate between 0 and 100
   const rate = Math.min(100, Math.max(0, Math.round(utilizationRate)));
+  const TrendIcon = isPositive ? TrendingUp : TrendingDown;
   
   // Circumference for a 60px radius circle arc (approx 260 degrees arc)
   const radius = 54;
@@ -31,9 +34,15 @@ export default function FleetUtilizationGauge({
             Fleet Utilization
           </h3>
         </div>
-        <span className="text-[10px] sm:text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 flex items-center gap-1">
-          <TrendingUp className="w-3 h-3 text-emerald-600" />
-          +4.2% MoM
+        <span
+          className={`text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${
+            isPositive
+              ? 'text-emerald-700 bg-emerald-50 border-emerald-100'
+              : 'text-rose-700 bg-rose-50 border-rose-100'
+          }`}
+        >
+          <TrendIcon className={`w-3 h-3 ${isPositive ? 'text-emerald-600' : 'text-rose-600'}`} />
+          {utilizationChange}
         </span>
       </div>
 

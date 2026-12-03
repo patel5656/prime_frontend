@@ -7,8 +7,24 @@ import {
   CheckCircle2,
   RefreshCw
 } from 'lucide-react';
-import { initialSettings } from '../../data/mockData';
 import { settingsApi } from '../../api/settingsApi';
+
+const DEFAULT_EMPTY_SETTINGS = {
+  company: {
+    name: '',
+    legalName: '',
+    email: '',
+    phone: '',
+    website: '',
+    address: '',
+    taxId: '',
+    currency: 'USD',
+    timezone: 'America/New_York',
+    oilChangeIntervalMiles: 5000,
+  },
+  notifications: {},
+  categories: {},
+};
 import GeneralSettingsTab from './components/GeneralSettingsTab';
 import AuditLogTab from './components/AuditLogTab';
 import NotificationsSettingsTab from './components/NotificationsSettingsTab';
@@ -36,14 +52,14 @@ export default function SettingsPage({ activeSubTab, onSubTabChange }) {
       }
       if (activeCur) {
         return {
-          ...initialSettings,
-          company: { ...initialSettings.company, currency: activeCur },
+          ...DEFAULT_EMPTY_SETTINGS,
+          company: { ...DEFAULT_EMPTY_SETTINGS.company, currency: activeCur },
         };
       }
     } catch {
       // fallback
     }
-    return initialSettings;
+    return DEFAULT_EMPTY_SETTINGS;
   });
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isSaving, setIsSaving] = useState(false);

@@ -11,104 +11,18 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { usePermission } from '../../../auth/usePermission';
-import { formatCurrency } from '../../../utils/formatters';
 
 export default function ImportantAlertsCard({ onNavigate, alerts: propAlerts }) {
-  const canRentals = usePermission('rentals', 'view').can;
-  const canMaintenance = usePermission('maintenance', 'view').can;
-  const canTolls = usePermission('tolls-tickets', 'view').can;
-  const canDocuments = usePermission('documents', 'view').can;
-  const canDrivers = usePermission('drivers', 'view').can;
-  const canInspections = usePermission('inspections', 'view').can;
+  const canTab = {
+    rentals: usePermission('rentals', 'view').can,
+    maintenance: usePermission('maintenance', 'view').can,
+    'tolls-tickets': usePermission('tolls-tickets', 'view').can,
+    documents: usePermission('documents', 'view').can,
+    drivers: usePermission('drivers', 'view').can,
+    inspections: usePermission('inspections', 'view').can,
+  };
 
-  const allAlerts = [
-    {
-      id: 'alert-contracts',
-      title: '3 Lease Contracts Expire in 7 Days',
-      badge: '3 Expiring',
-      module: 'rentals',
-      link: 'rentals',
-      icon: Calendar,
-      iconColor: 'text-rose-600',
-      bgColor: 'bg-rose-50',
-      badgeColor: 'text-rose-600',
-      visible: canRentals,
-    },
-    {
-      id: 'alert-oil',
-      title: '2 Vehicles Due for 5,000 mi Oil Service',
-      badge: 'Service Due',
-      module: 'maintenance',
-      link: 'maintenance',
-      icon: Wrench,
-      iconColor: 'text-amber-600',
-      bgColor: 'bg-amber-50',
-      badgeColor: 'text-amber-600',
-      visible: canMaintenance,
-    },
-    {
-      id: 'alert-tickets',
-      title: 'Unpaid Toll / Violation NYC-PARK-8819',
-      badge: `${formatCurrency(75)} Due`,
-      module: 'tolls-tickets',
-      link: 'tolls-tickets',
-      icon: Receipt,
-      iconColor: 'text-rose-600',
-      bgColor: 'bg-rose-50',
-      badgeColor: 'text-rose-600',
-      visible: canTolls,
-    },
-    {
-      id: 'alert-docs',
-      title: '4 Compliance Documents Expiring (Reg / Insurance)',
-      badge: '30 Days',
-      module: 'documents',
-      link: 'documents',
-      icon: FolderArchive,
-      iconColor: 'text-[#075EE8]',
-      bgColor: 'bg-blue-50',
-      badgeColor: 'text-[#075EE8]',
-      visible: canDocuments,
-    },
-    {
-      id: 'alert-balance',
-      title: `1 Driver with Outstanding Balance (${formatCurrency(350)})`,
-      badge: formatCurrency(350),
-      module: 'drivers',
-      link: 'drivers',
-      icon: Users,
-      iconColor: 'text-amber-600',
-      bgColor: 'bg-amber-50',
-      badgeColor: 'text-amber-600',
-      visible: canDrivers,
-    },
-    {
-      id: 'alert-accident',
-      title: '1 Unresolved Accident Claim Under Review',
-      badge: 'Claim Open',
-      module: 'inspections',
-      link: 'inspections',
-      icon: ShieldAlert,
-      iconColor: 'text-rose-600',
-      bgColor: 'bg-rose-50',
-      badgeColor: 'text-rose-600',
-      visible: canInspections,
-    },
-    {
-      id: 'alert-inspection',
-      title: '2 Vehicles Awaiting Handover Inspection',
-      badge: '2 Awaiting',
-      module: 'inspections',
-      link: 'inspections',
-      icon: ClipboardCheck,
-      iconColor: 'text-indigo-600',
-      bgColor: 'bg-indigo-50',
-      badgeColor: 'text-indigo-600',
-      visible: canInspections,
-    },
-  ];
-
-  const dynamicAlerts = propAlerts && Array.isArray(propAlerts)
+  const dynamicAlerts = Array.isArray(propAlerts)
     ? propAlerts.map((a) => {
         const tab = a.targetTab || 'rentals';
         const iconByTab = {
@@ -129,7 +43,7 @@ export default function ImportantAlertsCard({ onNavigate, alerts: propAlerts }) 
           iconColor: a.severity === 'danger' ? 'text-rose-600' : a.severity === 'warning' ? 'text-amber-600' : 'text-[#075EE8]',
           bgColor: a.severity === 'danger' ? 'bg-rose-50' : a.severity === 'warning' ? 'bg-amber-50' : 'bg-blue-50',
           badgeColor: a.severity === 'danger' ? 'text-rose-600' : a.severity === 'warning' ? 'text-amber-600' : 'text-[#075EE8]',
-          visible: true,
+          visible: canTab[tab] !== undefined ? canTab[tab] : true,
         };
       })
     : [];

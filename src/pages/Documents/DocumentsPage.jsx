@@ -67,30 +67,35 @@ const CONTROLLED_TYPES = [
 export default function DocumentsPage() {
   const { currentRoleId, activeRole } = useRole();
 
-  const STORAGE_KEY = 'primeroute_documents_data_v2';
+  const [documents, setDocuments] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [storageInfo, setStorageInfo] = useState({ provider: 'local', cloudinaryConfigured: false });
+  const [toastMsg, setToastMsg] = useState(null);
 
-  const [documents, setDocuments] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {}
-    return [];
-  });
+  const showToast = (text, type = 'success') => {
+    setToastMsg({ text, type });
+    setTimeout(() => setToastMsg(null), 4500);
+  };
 
-  // Fetch live documents from backend MySQL database on mount
+  // Fetch live documents & storage provider status from MySQL backend
   useEffect(() => {
     let isMounted = true;
     async function fetchFromDb() {
+      setIsLoading(true);
       try {
-        const data = await documentsApi.getDocuments();
-        if (isMounted && Array.isArray(data)) {
-          setDocuments(data);
+        const [data, sInfo] = await Promise.all([
+          documentsApi.getDocuments(),
+          documentsApi.getStorageStatus().catch(() => ({ provider: 'local', cloudinaryConfigured: false }))
+        ]);
+        if (isMounted) {
+          setDocuments(Array.isArray(data) ? data : []);
+          if (sInfo) setStorageInfo(sInfo);
         }
       } catch (err) {
-        console.warn('Could not fetch documents from backend DB:', err);
+        console.error('Could not fetch documents from backend DB:', err);
+        if (isMounted) showToast(err.message || 'Failed to load documents from database', 'error');
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     }
     fetchFromDb();
@@ -98,13 +103,6 @@ export default function DocumentsPage() {
       isMounted = false;
     };
   }, []);
-
-  // Sync to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(documents));
-    } catch (e) {}
-  }, [documents]);
   const [typeFilter, setTypeFilter] = useState('All Types');
   const [statusFilter, setStatusFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,26 +173,24 @@ export default function DocumentsPage() {
     return filteredDocs.slice(start, start + pageSize);
   }, [filteredDocs, currentPage, pageSize]);
 
-  // Document Handlers (Saving and Deleting directly in backend MySQL database)
-  const handleSaveDoc = async (newDoc) => {
-    try {
-      const saved = await documentsApi.uploadDocument(newDoc);
-      setDocuments((prev) => [saved, ...prev.filter((d) => d.id !== saved.id)]);
-    } catch (err) {
-      console.error('Save doc to DB error:', err);
-      setDocuments((prev) => [newDoc, ...prev]);
-    }
+  // Document Handlers (Saving and Deleting directly in backend MySQL + Cloudinary/Storage)
+  const handleSaveDoc = async (docPayload) => {
+    const saved = await documentsApi.uploadDocument(docPayload);
+    setDocuments((prev) => [saved, ...prev.filter((d) => d.dbId !== saved.dbId && d.id !== saved.id)]);
+    showToast(`Uploaded "${saved.name}" (${saved.fileSize}) successfully.`, 'success');
   };
 
   const handleDeleteDoc = async () => {
     if (deletingDoc) {
       const target = deletingDoc;
       setDeletingDoc(null);
-      setDocuments((prev) => prev.filter((d) => d.id !== target.id));
       try {
         await documentsApi.deleteDocument(target.dbId || target.id);
+        setDocuments((prev) => prev.filter((d) => d.id !== target.id));
+        showToast(`Deleted "${target.name}" from database and storage.`, 'success');
       } catch (err) {
         console.error('Delete doc from DB error:', err);
+        showToast(err.message || 'Failed to delete document.', 'error');
       }
     }
   };
@@ -207,36 +203,17 @@ export default function DocumentsPage() {
     setViewingDoc(doc);
   };
 
-  const handleDownload = (doc) => {
+  const handleDownload = async (doc) => {
     if (doc.isRestricted && !canAccessRestricted) {
       setRestrictedDocToView(doc);
       return;
     }
 
-    // Generate simulated document file download
-    const content = `=====================================================
-PRIMEROUTE SECURE FLEET VAULT RECORD
-=====================================================
-Document ID:     ${doc.id}
-Document Title:  ${doc.name}
-Controlled Type: ${doc.type?.toUpperCase()}
-Linked Record:   ${doc.relatedTo}
-Current Version: ${doc.version || 'v1.0'}
-Expiry Date:     ${doc.expiryDate || 'Permanent / No Expiration'}
-Uploaded By:     ${doc.uploadedBy}
-Upload Date:     ${doc.uploadedDate}
-Confidentiality: ${doc.isRestricted ? 'RESTRICTED / OWNER & FINANCE ONLY' : 'Standard Fleet'}
-Digital Hash:    SHA-256 Verified Seal
-=====================================================`;
-
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${doc.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_${doc.version || 'v1.0'}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    try {
+      await documentsApi.downloadDocumentFile(doc);
+    } catch (err) {
+      showToast(err.message || 'Download failed — no physical file stored for this record.', 'error');
+    }
   };
 
   const getTypeBadgeClass = (type) => {
@@ -267,13 +244,36 @@ Digital Hash:    SHA-256 Verified Seal
 
   return (
     <div className="space-y-6 animate-slide-up duration-300">
+      {toastMsg && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-lg text-xs font-bold border ${
+            toastMsg.type === 'error'
+              ? 'bg-rose-600 text-white border-rose-700'
+              : 'bg-[#0A1E42] text-white border-slate-800'
+          }`}
+        >
+          {toastMsg.text}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-[#0A1E42] tracking-tight flex items-center gap-2.5">
-            <FolderArchive className="w-7 h-7 text-[#075EE8]" />
-            Documents Repository &amp; Compliance Vault
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-black text-[#0A1E42] tracking-tight flex items-center gap-2.5">
+              <FolderArchive className="w-7 h-7 text-[#075EE8]" />
+              Documents Repository &amp; Compliance Vault
+            </h1>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                storageInfo.cloudinaryConfigured
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-blue-50 text-[#075EE8] border-blue-200'
+              }`}
+            >
+              {storageInfo.cloudinaryConfigured ? 'Cloudinary Cloud Active' : 'Local Server Storage (Cloudinary Ready)'}
+            </span>
+          </div>
           <p className="text-xs text-slate-500 mt-1">
             Centralized digital vault for titles, registrations, CDLs, lease contracts, inspection vouchers, and restricted legal records
           </p>

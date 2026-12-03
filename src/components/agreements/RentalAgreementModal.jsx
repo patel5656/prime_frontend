@@ -57,15 +57,15 @@ export default function RentalAgreementModal({
         license: rental.agreementData.license || rental.agreementData.driverLicense || resolvedDriver?.license || 'DL-PENDING',
         driverPhone: rental.agreementData.driverPhone || rental.agreementData.phone || resolvedDriver?.phone || rental.customerPhone || '',
         driverEmail: rental.agreementData.driverEmail || rental.agreementData.email || resolvedDriver?.email || rental.customerEmail || '',
-        vehicleYear: rental.agreementData.vehicleYear || resolvedVehicle?.year || 2024,
-        vehicleMake: rental.agreementData.vehicleMake || resolvedVehicle?.make || 'Toyota',
-        vehicleModel: rental.agreementData.vehicleModel || resolvedVehicle?.model || 'Camry',
-        vehicleColor: rental.agreementData.vehicleColor || resolvedVehicle?.color || 'Black',
-        vehicleVin: rental.agreementData.vehicleVin || rental.agreementData.vin || resolvedVehicle?.vin || 'VIN-PENDING-CHECK',
-        vin: rental.agreementData.vin || rental.agreementData.vehicleVin || resolvedVehicle?.vin || 'VIN-PENDING-CHECK',
-        vehiclePlate: rental.agreementData.vehiclePlate || rental.agreementData.plate || resolvedVehicle?.plate || 'PR-2024-TC',
-        plate: rental.agreementData.plate || rental.agreementData.vehiclePlate || resolvedVehicle?.plate || 'PR-2024-TC',
-        pickupOdometer: rental.agreementData.pickupOdometer ?? rental.pickupOdometer ?? (resolvedVehicle?.mileage || 24500),
+        vehicleYear: rental.agreementData.vehicleYear || resolvedVehicle?.year || '—',
+        vehicleMake: rental.agreementData.vehicleMake || resolvedVehicle?.make || '—',
+        vehicleModel: rental.agreementData.vehicleModel || resolvedVehicle?.model || '—',
+        vehicleColor: rental.agreementData.vehicleColor || resolvedVehicle?.color || '—',
+        vehicleVin: rental.agreementData.vehicleVin || rental.agreementData.vin || resolvedVehicle?.vin || '—',
+        vin: rental.agreementData.vin || rental.agreementData.vehicleVin || resolvedVehicle?.vin || '—',
+        vehiclePlate: rental.agreementData.vehiclePlate || rental.agreementData.plate || resolvedVehicle?.plate || '—',
+        plate: rental.agreementData.plate || rental.agreementData.vehiclePlate || resolvedVehicle?.plate || '—',
+        pickupOdometer: rental.agreementData.pickupOdometer ?? rental.pickupOdometer ?? (resolvedVehicle?.mileage || 0),
         pickupFuelLevel: rental.agreementData.pickupFuelLevel || rental.pickupFuelLevel || 'Full (100%)',
         startDate: rental.agreementData.startDate || rental.startDate,
         endDate: rental.agreementData.endDate || rental.endDate,
@@ -81,12 +81,12 @@ export default function RentalAgreementModal({
     const dPhone = resolvedDriver?.phone || rental.customerPhone || '';
     const dEmail = resolvedDriver?.email || rental.customerEmail || '';
 
-    const vYear = resolvedVehicle?.year || 2024;
-    const vMake = resolvedVehicle?.make || 'Toyota';
-    const vModel = resolvedVehicle?.model || 'Camry';
-    const vColor = resolvedVehicle?.color || 'Black';
-    const vVin = resolvedVehicle?.vin || 'VIN-PENDING-CHECK';
-    const vPlate = resolvedVehicle?.plate || 'PR-2024-TC';
+    const vYear = resolvedVehicle?.year || '—';
+    const vMake = resolvedVehicle?.make || '—';
+    const vModel = resolvedVehicle?.model || '—';
+    const vColor = resolvedVehicle?.color || '—';
+    const vVin = resolvedVehicle?.vin || '—';
+    const vPlate = resolvedVehicle?.plate || '—';
 
     return {
       agreementId: rental.agreementId || `AGR-${rental.id}`,
@@ -102,7 +102,7 @@ export default function RentalAgreementModal({
       vehicleColor: vColor,
       vehicleVin: vVin,
       vehiclePlate: vPlate,
-      pickupOdometer: rental.pickupOdometer ?? (resolvedVehicle?.mileage || 24500),
+      pickupOdometer: rental.pickupOdometer ?? (resolvedVehicle?.mileage || 0),
       pickupFuelLevel: rental.pickupFuelLevel || 'Full (100%)',
       startDate: rental.startDate,
       endDate: rental.endDate,

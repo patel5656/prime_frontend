@@ -74,8 +74,8 @@ export default function DepositsLiabilityTable({
     if (onAddDeposit) {
       onAddDeposit({
         driver: newDeposit.driver,
-        contractId: newDeposit.contractId || 'RNT-2024-089',
-        vehicle: newDeposit.vehicle || 'Commercial Fleet Vehicle',
+        contractId: newDeposit.contractId || '',
+        vehicle: newDeposit.vehicle || '',
         depositAmount: Number(newDeposit.depositAmount),
         heldDate: newDeposit.heldDate,
         notes: newDeposit.notes

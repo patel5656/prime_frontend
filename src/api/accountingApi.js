@@ -34,6 +34,18 @@ export const accountingApi = {
     return request('/accounting/stats');
   },
 
+  // Sync Overview & Batch Export
+  async getSyncStatus() {
+    return request('/accounting/sync-status');
+  },
+
+  async exportSyncBatch(rawIds = []) {
+    return request('/accounting/sync-export', {
+      method: 'POST',
+      body: JSON.stringify({ rawIds })
+    });
+  },
+
   // Charges
   async getCharges() {
     return request('/accounting/charges');

@@ -15,27 +15,6 @@ import { useFleet } from '../../context/FleetContext';
 import { getCurrencySymbol, formatCurrency } from '../../utils/formatters';
 import { insuranceApi } from '../../api/insuranceApi';
 
-const FLEET_INSURANCE_POLICIES = [
-  {
-    id: 'POL-TRV-101',
-    insurer: 'Travelers Commercial Auto & Marine',
-    policyNumber: 'TRV-CA-9821034-25',
-    deductibleTerms: '$500 Collision Deductible'
-  },
-  {
-    id: 'POL-PRG-202',
-    insurer: 'Progressive Commercial Fleet',
-    policyNumber: 'PRG-FLT-8891204',
-    deductibleTerms: '$1,000 Comprehensive / Collision'
-  },
-  {
-    id: 'POL-FLT-303',
-    insurer: 'PrimeRoute Fleet Self-Insured Reserve',
-    policyNumber: 'FLT-INT-RES-01',
-    deductibleTerms: 'Direct Fleet Expense / Deductible Waived'
-  }
-];
-
 export default function AccidentModal({
   isOpen,
   onClose,
@@ -43,7 +22,7 @@ export default function AccidentModal({
   accident = null,
 }) {
   const { vehicles, drivers } = useFleet();
-  const [availablePolicies, setAvailablePolicies] = useState(FLEET_INSURANCE_POLICIES);
+  const [availablePolicies, setAvailablePolicies] = useState([]);
 
   useEffect(() => {
     insuranceApi.getPolicies()
@@ -51,9 +30,9 @@ export default function AccidentModal({
         if (Array.isArray(data) && data.length > 0) {
           const mapped = data.map((p) => ({
             id: p.id || p.policyNumber,
-            insurer: p.insurer || p.insurerName || p.provider || 'Commercial Auto',
+            insurer: p.insurer || p.insurerName || p.provider || '',
             policyNumber: p.policyNumber || p.policy_no || p.id,
-            deductibleTerms: p.deductibleTerms || p.deductible || '$500 Collision Deductible'
+            deductibleTerms: p.deductibleTerms || p.deductible || ''
           }));
           setAvailablePolicies(mapped);
         }
@@ -71,20 +50,20 @@ export default function AccidentModal({
     thirdPartyInfo: '',
     damage: '',
     damageDescription: '',
-    repairEstimate: 1500,
+    repairEstimate: 0,
     repairInvoiceNumber: '',
-    repairInvoiceAmount: 1500,
+    repairInvoiceAmount: 0,
     repairInvoiceFile: '',
-    insuranceCarrier: 'Travelers Commercial Auto & Marine',
+    insuranceCarrier: '',
     claimNumber: '',
-    linkedPolicyId: 'POL-TRV-101',
-    deductibleTerms: `${formatCurrency(500)} Collision Deductible`,
-    deductibleAmount: 500,
-    driverCharge: 500,
-    insurancePaid: 1000,
-    driverRecovered: 500,
-    amountRecovered: 1500,
-    assignedShop: 'Speedy Pro Auto Clinic',
+    linkedPolicyId: '',
+    deductibleTerms: '',
+    deductibleAmount: 0,
+    driverCharge: 0,
+    insurancePaid: 0,
+    driverRecovered: 0,
+    amountRecovered: 0,
+    assignedShop: '',
     status: 'Under Review',
     resolutionStatus: 'Under Review',
     notes: ''
@@ -96,52 +75,52 @@ export default function AccidentModal({
         ...accident,
         damage: accident.damage || accident.damageDescription || '',
         damageDescription: accident.damageDescription || accident.damage || '',
-        repairInvoiceNumber: accident.repairInvoiceNumber || 'INV-SHOP-8841',
-        repairInvoiceAmount: accident.repairInvoiceAmount || accident.repairEstimate || 1500,
-        repairInvoiceFile: accident.repairInvoiceFile || 'shop_repair_invoice.pdf',
-        linkedPolicyId: accident.linkedPolicyId || 'POL-TRV-101',
-        deductibleTerms: accident.deductibleTerms || `${formatCurrency(500)} Collision Deductible`,
-        driverCharge: accident.driverCharge !== undefined ? accident.driverCharge : (accident.deductibleAmount || 500),
+        repairInvoiceNumber: accident.repairInvoiceNumber || '',
+        repairInvoiceAmount: accident.repairInvoiceAmount || accident.repairEstimate || 0,
+        repairInvoiceFile: accident.repairInvoiceFile || '',
+        linkedPolicyId: accident.linkedPolicyId || '',
+        deductibleTerms: accident.deductibleTerms || '',
+        driverCharge: accident.driverCharge !== undefined ? accident.driverCharge : (accident.deductibleAmount || 0),
         amountRecovered: accident.amountRecovered !== undefined ? accident.amountRecovered : ((accident.insurancePaid || 0) + (accident.driverRecovered || 0)),
         resolutionStatus: accident.resolutionStatus || accident.status || 'Under Review',
         status: accident.status || accident.resolutionStatus || 'Under Review'
       });
     } else {
-      const defaultVehicle = (vehicles && vehicles[0]) || { name: 'Toyota Camry SE', plate: 'PR-2024-TC' };
-      const defaultDriver = (drivers && drivers[0]) || { name: 'Unassigned' };
-      const generatedClaimNum = `CLM-TRV-${Math.floor(100000 + Math.random() * 900000)}`;
+      const defaultVehicle = (vehicles && vehicles[0]) || null;
+      const defaultDriver = (drivers && drivers[0]) || null;
+      const firstPolicy = availablePolicies[0] || null;
 
       setFormData({
         id: `ACC-${Date.now()}`,
         incidentDate: new Date().toISOString().split('T')[0],
-        vehicle: defaultVehicle.name || `${defaultVehicle.make} ${defaultVehicle.model}`,
-        plate: defaultVehicle.plate || 'PR-FLEET',
-        driver: defaultVehicle.driver && defaultVehicle.driver !== 'Unassigned' ? defaultVehicle.driver : defaultDriver.name,
-        location: 'Fleet Depot / Service Area',
+        vehicle: defaultVehicle ? (defaultVehicle.name || `${defaultVehicle.make} ${defaultVehicle.model}`) : '',
+        plate: defaultVehicle?.plate || '',
+        driver: defaultVehicle?.driver && defaultVehicle.driver !== 'Unassigned' ? defaultVehicle.driver : (defaultDriver?.name || ''),
+        location: '',
         policeReportNumber: '',
-        thirdPartyInfo: 'None reported',
+        thirdPartyInfo: '',
         damage: '',
         damageDescription: '',
-        repairEstimate: 1500,
-        repairInvoiceNumber: `INV-SHOP-${Math.floor(8000 + Math.random() * 1000)}`,
-        repairInvoiceAmount: 1500,
+        repairEstimate: 0,
+        repairInvoiceNumber: '',
+        repairInvoiceAmount: 0,
         repairInvoiceFile: '',
-        insuranceCarrier: 'Travelers Commercial Auto & Marine',
-        claimNumber: generatedClaimNum,
-        linkedPolicyId: 'POL-TRV-101',
-        deductibleTerms: `${formatCurrency(500)} Collision Deductible`,
-        deductibleAmount: 500,
-        driverCharge: 500,
-        insurancePaid: 1000,
-        driverRecovered: 500,
-        amountRecovered: 1500,
-        assignedShop: 'Speedy Pro Auto Clinic',
+        insuranceCarrier: firstPolicy?.insurer || '',
+        claimNumber: '',
+        linkedPolicyId: firstPolicy?.id || '',
+        deductibleTerms: firstPolicy?.deductibleTerms || '',
+        deductibleAmount: 0,
+        driverCharge: 0,
+        insurancePaid: 0,
+        driverRecovered: 0,
+        amountRecovered: 0,
+        assignedShop: '',
         status: 'Under Review',
         resolutionStatus: 'Under Review',
         notes: ''
       });
     }
-  }, [accident, isOpen, vehicles, drivers]);
+  }, [accident, isOpen, vehicles, drivers, availablePolicies]);
 
   const handleVehicleChange = (vehicleName) => {
     const selected = (vehicles || []).find((v) => (v.name === vehicleName || `${v.make} ${v.model}` === vehicleName));
@@ -154,13 +133,13 @@ export default function AccidentModal({
   };
 
   const handlePolicyChange = (policyId) => {
-    const pol = (availablePolicies || []).find((p) => p.id === policyId) || FLEET_INSURANCE_POLICIES.find((p) => p.id === policyId);
+    const pol = (availablePolicies || []).find((p) => p.id === policyId);
     if (pol) {
       setFormData((prev) => ({
         ...prev,
         linkedPolicyId: pol.id,
         insuranceCarrier: pol.insurer,
-        deductibleTerms: pol.deductibleTerms || '$500 Collision Deductible'
+        deductibleTerms: pol.deductibleTerms || ''
       }));
     } else {
       setFormData((prev) => ({ ...prev, linkedPolicyId: policyId }));
@@ -365,7 +344,8 @@ export default function AccidentModal({
                   onChange={(e) => handlePolicyChange(e.target.value)}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white font-medium"
                 >
-                  {(availablePolicies || FLEET_INSURANCE_POLICIES).map((p) => (
+                  <option value="">Select Insurance Policy...</option>
+                  {(availablePolicies || []).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.insurer} ({p.policyNumber})
                     </option>

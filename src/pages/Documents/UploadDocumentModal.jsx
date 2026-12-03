@@ -7,9 +7,9 @@ import {
   Lock,
   Link2,
   FileText,
-  Calendar,
   AlertCircle,
-  X
+  X,
+  Loader2
 } from 'lucide-react';
 import { useRole } from '../../context/RoleContext';
 import { useFleet } from '../../context/FleetContext';
@@ -34,28 +34,89 @@ export default function UploadDocumentModal({
   onSave
 }) {
   const { activeRole } = useRole();
-  const { vehicles, drivers, rentals, accidents } = useFleet();
+  const { vehicles = [], drivers = [], rentals = [], accidents = [] } = useFleet();
   const cameraInputRef = useRef(null);
+
+  const defaultExpiry = new Date(Date.now() + 365 * 86400000).toISOString().split('T')[0];
 
   const [formData, setFormData] = useState({
     name: '',
     type: 'registration',
     recordCategory: 'Vehicle',
-    selectedRecordId: vehicles?.[0]?.id || 'VEH-001',
-    expiryDate: '2026-07-31',
+    selectedRecordId: '',
+    expiryDate: defaultExpiry,
     isPermanent: false,
     version: 'v1.0',
     notes: '',
     isRestricted: false,
     file: null,
-    fileName: 'vehicle_registration_scan.pdf',
-    fileSize: '1.8 MB',
-    fileType: 'PDF'
+    fileName: '',
+    fileSize: '',
+    fileType: ''
   });
 
+  const [previewThumbUrl, setPreviewThumbUrl] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [cameraActive, setCameraActive] = useState(false);
-  const [capturedPhotoUrl, setCapturedPhotoUrl] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Reset form cleanly on open
+  useEffect(() => {
+    if (isOpen) {
+      setErrorMsg('');
+      setIsSubmitting(false);
+      setFormData({
+        name: '',
+        type: 'registration',
+        recordCategory: vehicles.length > 0 ? 'Vehicle' : 'General',
+        selectedRecordId: vehicles?.[0]?.dbId || vehicles?.[0]?.id || '',
+        expiryDate: defaultExpiry,
+        isPermanent: false,
+        version: 'v1.0',
+        notes: '',
+        isRestricted: false,
+        file: null,
+        fileName: '',
+        fileSize: '',
+        fileType: ''
+      });
+      setPreviewThumbUrl(null);
+    }
+  }, [isOpen, vehicles]);
+
+  // Clean up image preview URL
+  useEffect(() => {
+    return () => {
+      if (previewThumbUrl) URL.revokeObjectURL(previewThumbUrl);
+    };
+  }, [previewThumbUrl]);
+
+  const applySelectedFile = (file) => {
+    if (!file) return;
+    setErrorMsg('');
+    if (previewThumbUrl) {
+      URL.revokeObjectURL(previewThumbUrl);
+      setPreviewThumbUrl(null);
+    }
+
+    const extension = file.name.split('.').pop()?.toUpperCase() || 'FILE';
+    const sizeLabel = file.size < 1024 * 1024
+      ? `${Math.max(1, Math.round(file.size / 1024))} KB`
+      : `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+
+    if (file.type && file.type.startsWith('image/')) {
+      setPreviewThumbUrl(URL.createObjectURL(file));
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      file,
+      fileName: file.name,
+      fileSize: sizeLabel,
+      fileType: extension,
+      name: prev.name || file.name.replace(/\.[^/.]+$/, '')
+    }));
+  };
 
   const handleDragOver = (e) => {
     e.preventDefault();
@@ -71,126 +132,113 @@ export default function UploadDocumentModal({
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      const extension = file.name.split('.').pop()?.toUpperCase() || 'PDF';
-      setFormData((prev) => ({
-        ...prev,
-        file,
-        fileName: file.name,
-        fileSize: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        fileType: extension,
-        name: prev.name || file.name.replace(/\.[^/.]+$/, '')
-      }));
+      applySelectedFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleFileSelect = (e) => {
     if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      const extension = file.name.split('.').pop()?.toUpperCase() || 'PDF';
-      setFormData((prev) => ({
-        ...prev,
-        file,
-        fileName: file.name,
-        fileSize: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        fileType: extension,
-        name: prev.name || file.name.replace(/\.[^/.]+$/, '')
-      }));
+      applySelectedFile(e.target.files[0]);
     }
   };
 
-  const handleCameraSnap = () => {
-    // Simulated mobile camera shutter capture
-    const mockSnapUrl = 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=800&auto=format&fit=crop&q=80';
-    setCapturedPhotoUrl(mockSnapUrl);
-    setCameraActive(false);
-    setFormData((prev) => ({
-      ...prev,
-      fileName: `mobile_cam_${Date.now()}.jpg`,
-      fileSize: '2.4 MB',
-      fileType: 'JPG',
-      name: prev.name || 'Mobile Camera Capture'
+  const clearSelectedFile = () => {
+    if (previewThumbUrl) URL.revokeObjectURL(previewThumbUrl);
+    setPreviewThumbUrl(null);
+    setFormData((p) => ({
+      ...p,
+      file: null,
+      fileName: '',
+      fileSize: '',
+      fileType: ''
     }));
   };
 
   const getLinkedRecordInfo = () => {
     const { recordCategory, selectedRecordId } = formData;
     if (recordCategory === 'Vehicle') {
-      const v = (vehicles || []).find((item) => item.id === selectedRecordId || item.plate === selectedRecordId) || vehicles?.[0];
-      return {
-        type: 'vehicle',
-        id: v?.id || 'VEH-001',
-        name: `${v?.name || `${v?.make || ''} ${v?.model || ''}`.trim() || 'Vehicle'} (${v?.plate || 'PR-FLEET'})`,
-        formatted: `Vehicle: ${v?.name || `${v?.make || ''} ${v?.model || ''}`.trim() || 'Vehicle'} (${v?.plate || 'PR-FLEET'})`
-      };
+      const v = (vehicles || []).find((item) => String(item.dbId || item.id) === String(selectedRecordId) || item.plate === selectedRecordId) || vehicles?.[0];
+      if (v) {
+        const vName = v.name || `${v.make || ''} ${v.model || ''}`.trim();
+        return {
+          type: 'vehicle',
+          id: v.dbId || v.id,
+          name: `${vName} (${v.plate})`,
+          formatted: `Vehicle: ${vName} (${v.plate})`
+        };
+      }
     }
     if (recordCategory === 'Driver') {
-      const d = (drivers || []).find((item) => item.id === selectedRecordId || item.name === selectedRecordId) || drivers?.[0];
-      return {
-        type: 'driver',
-        id: d?.id || 'DRV-101',
-        name: d?.name || `${d?.first_name || ''} ${d?.last_name || ''}`.trim() || 'Driver',
-        formatted: `Driver: ${d?.name || `${d?.first_name || ''} ${d?.last_name || ''}`.trim() || 'Driver'} (${d?.id || ''})`
-      };
+      const d = (drivers || []).find((item) => String(item.rawId || item.id) === String(selectedRecordId)) || drivers?.[0];
+      if (d) {
+        const dName = d.name || `${d.first_name || ''} ${d.last_name || ''}`.trim();
+        return {
+          type: 'driver',
+          id: d.rawId || d.id,
+          name: dName,
+          formatted: `Driver: ${dName}`
+        };
+      }
     }
     if (recordCategory === 'Contract') {
-      const r = (rentals || []).find((item) => item.id === selectedRecordId || item.contractNumber === selectedRecordId) || rentals?.[0];
-      return {
-        type: 'contract',
-        id: r?.id || r?.contractNumber || 'RNT-2025-001',
-        name: `Contract ${r?.contractNumber || r?.id} (${r?.customer || r?.driver || 'Customer'})`,
-        formatted: `Contract: ${r?.contractNumber || r?.id} (${r?.customer || r?.driver || 'Customer'})`
-      };
+      const r = (rentals || []).find((item) => String(item.rawId || item.id) === String(selectedRecordId) || item.contractNumber === selectedRecordId) || rentals?.[0];
+      if (r) {
+        return {
+          type: 'rental',
+          id: r.rawId || r.id,
+          name: `Contract ${r.contractNumber || r.id}`,
+          formatted: `Contract: ${r.contractNumber || r.id} (${r.customer || r.driver || 'Driver'})`
+        };
+      }
     }
     if (recordCategory === 'Claim') {
-      const acc = (accidents || []).find((item) => item.id === selectedRecordId || item.claimNumber === selectedRecordId) || accidents?.[0];
-      return {
-        type: 'claim',
-        id: acc?.claimNumber || acc?.id || 'CLM-001',
-        name: `Claim ${acc?.claimNumber || acc?.id} (${acc?.vehicle || 'Vehicle'})`,
-        formatted: `Claim: ${acc?.claimNumber || acc?.id} – ${acc?.vehicle || 'Vehicle'}`
-      };
+      const acc = (accidents || []).find((item) => String(item.id) === String(selectedRecordId) || item.claimNumber === selectedRecordId) || accidents?.[0];
+      if (acc) {
+        return {
+          type: 'claim',
+          id: acc.claimNumber || acc.id,
+          name: `Claim ${acc.claimNumber || acc.id}`,
+          formatted: `Claim: ${acc.claimNumber || acc.id} – ${acc.vehicle || 'Vehicle'}`
+        };
+      }
     }
     return {
       type: 'general',
-      id: 'GEN-FLEET',
+      id: selectedRecordId || 'GEN-FLEET',
       name: 'General Fleet Operations',
       formatted: 'General Fleet Operations Hub'
     };
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const linked = getLinkedRecordInfo();
+    if (!formData.file) {
+      setErrorMsg('Please select or capture a real file (PDF, JPG, PNG, DOC, DOCX) before uploading.');
+      return;
+    }
 
-    const newDoc = {
-      id: `DOC-${Math.floor(100 + Math.random() * 900)}`,
-      name: formData.name,
-      type: formData.type,
-      category: CONTROLLED_TYPES.find((t) => t.value === formData.type)?.label || 'General Document',
-      linkedRecord: linked,
-      relatedTo: linked.formatted,
-      expiryDate: formData.isPermanent ? null : formData.expiryDate,
-      uploadedBy: activeRole?.name || 'Marcus Brody (Owner)',
-      uploadedDate: new Date().toISOString().split('T')[0],
-      version: formData.version || 'v1.0',
-      fileSize: formData.fileSize || '2.1 MB',
-      fileType: formData.fileType || 'PDF',
-      status: formData.isPermanent ? 'Valid' : 'Valid',
-      isRestricted: formData.isRestricted,
-      versionHistory: [
-        {
-          version: formData.version || 'v1.0',
-          uploadedDate: new Date().toISOString().split('T')[0],
-          uploadedBy: activeRole?.name || 'Marcus Brody (Owner)',
-          notes: formData.notes || 'Initial document upload',
-          fileSize: formData.fileSize || '2.1 MB'
-        }
-      ]
-    };
-
-    onSave(newDoc);
-    onClose();
+    setErrorMsg('');
+    setIsSubmitting(true);
+    try {
+      const linked = getLinkedRecordInfo();
+      await onSave({
+        file: formData.file,
+        name: formData.name,
+        type: formData.type,
+        category: CONTROLLED_TYPES.find((t) => t.value === formData.type)?.label || 'General Document',
+        linkedRecord: linked,
+        relatedTo: linked.formatted,
+        expiryDate: formData.isPermanent ? null : formData.expiryDate,
+        version: formData.version || 'v1.0',
+        notes: formData.notes,
+        isRestricted: formData.isRestricted
+      });
+      onClose();
+    } catch (err) {
+      setErrorMsg(err.message || 'Upload failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -198,15 +246,22 @@ export default function UploadDocumentModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Upload Fleet Document"
-      subtitle="Store official titles, registrations, CDLs, lease contracts, inspection vouchers, or insurance policies"
+      subtitle="Upload official PDFs, images, titles, registrations, CDLs, contracts, or insurance policies"
       maxWidth="max-w-2xl"
     >
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
         <div className="p-6 space-y-5 overflow-y-auto max-h-[calc(85vh-140px)]">
-          {/* Drag and Drop Zone & Camera Capture (Requirement 2) */}
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {/* Drag and Drop Zone & Mobile Camera Capture */}
           <div className="space-y-2">
             <label className="block text-xs font-bold text-slate-700">
-              Document File Upload (Drag &amp; Drop or Mobile Camera Capture) *
+              Document File Upload (Drag &amp; Drop or Mobile Camera) *
             </label>
 
             <div
@@ -216,33 +271,33 @@ export default function UploadDocumentModal({
               className={`border-2 border-dashed rounded-2xl p-5 text-center transition-all ${
                 isDragging
                   ? 'border-blue-500 bg-blue-50/60 scale-[1.01]'
-                  : formData.file || capturedPhotoUrl
+                  : formData.file
                   ? 'border-emerald-400 bg-emerald-50/40'
                   : 'border-slate-200 hover:border-blue-400 bg-slate-50/50'
               }`}
             >
-              {capturedPhotoUrl ? (
+              {formData.file ? (
                 <div className="space-y-2">
-                  <div className="relative w-36 h-24 mx-auto rounded-xl overflow-hidden border border-emerald-300 shadow-sm">
-                    <img src={capturedPhotoUrl} alt="Camera capture" className="w-full h-full object-cover" />
+                  {previewThumbUrl ? (
+                    <div className="relative w-36 h-24 mx-auto rounded-xl overflow-hidden border border-emerald-300 shadow-sm">
+                      <img src={previewThumbUrl} alt={formData.fileName} className="w-full h-full object-cover" />
+                    </div>
+                  ) : (
+                    <FileText className="w-9 h-9 text-emerald-600 mx-auto" />
+                  )}
+                  <div className="flex items-center justify-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <p className="text-xs font-bold text-slate-800 truncate max-w-[260px]">{formData.fileName}</p>
                     <button
                       type="button"
-                      onClick={() => setCapturedPhotoUrl(null)}
-                      className="absolute top-1 right-1 p-1 bg-black/70 text-white rounded-full hover:bg-black"
+                      onClick={clearSelectedFile}
+                      className="p-1 text-slate-400 hover:text-rose-600 rounded-full hover:bg-rose-50 cursor-pointer"
+                      title="Remove selected file"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <p className="text-xs font-bold text-emerald-800 flex items-center justify-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Photo Captured via Mobile Camera
-                  </p>
-                  <p className="text-[10px] font-mono text-slate-500">{formData.fileName} ({formData.fileSize})</p>
-                </div>
-              ) : formData.fileName && formData.file ? (
-                <div className="space-y-1">
-                  <FileText className="w-8 h-8 text-emerald-600 mx-auto" />
-                  <p className="text-xs font-bold text-slate-800">{formData.fileName}</p>
-                  <p className="text-[11px] text-slate-400 font-mono">{formData.fileSize} • {formData.fileType}</p>
+                  <p className="text-[11px] text-slate-500 font-mono">{formData.fileSize} • {formData.fileType}</p>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -256,18 +311,18 @@ export default function UploadDocumentModal({
                           type="file"
                           onChange={handleFileSelect}
                           className="hidden"
-                          accept=".pdf,.docx,.doc,.jpg,.jpeg,.png"
+                          accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp"
                         />
                       </label>
                     </p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Supports PDF, Word, JPG, PNG up to 25MB
+                      Supports PDF, Word, JPG, PNG, WEBP up to 15 MB
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* Mobile Camera Shutter Trigger Button */}
+              {/* Mobile Camera Trigger */}
               <div className="pt-3 flex items-center justify-center gap-3">
                 <button
                   type="button"
@@ -275,7 +330,7 @@ export default function UploadDocumentModal({
                   className="px-3.5 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl shadow-2xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5 text-blue-600" />
-                  Mobile Camera Capture
+                  Capture Photo
                 </button>
                 <input
                   type="file"
@@ -285,35 +340,11 @@ export default function UploadDocumentModal({
                   onChange={handleFileSelect}
                   className="hidden"
                 />
-
-                <button
-                  type="button"
-                  onClick={() => setCameraActive((p) => !p)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-all"
-                >
-                  {cameraActive ? 'Close Camera View' : 'Live Snapshot Simulator'}
-                </button>
               </div>
-
-              {/* Simulated In-Browser Camera Viewfinder */}
-              {cameraActive && (
-                <div className="mt-3 p-3 bg-slate-900 rounded-xl border border-slate-800 text-center space-y-2 animate-fade-in">
-                  <div className="w-full h-32 bg-slate-800 rounded-lg flex items-center justify-center border border-dashed border-slate-700">
-                    <p className="text-xs text-slate-400 font-mono">Camera Viewfinder Active (1080p Document Mode)</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCameraSnap}
-                    className="px-4 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Camera className="w-3.5 h-3.5" /> Take Snapshot Now
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 
-          {/* Document Title & Type (Requirement 1 & 2) */}
+          {/* Document Title & Type */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -348,7 +379,7 @@ export default function UploadDocumentModal({
             </div>
           </div>
 
-          {/* Link-to-Record Selector (Requirement 2) */}
+          {/* Link-to-Record Selector */}
           <div className="p-4 bg-blue-50/40 border border-blue-100 rounded-2xl space-y-3">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
               <Link2 className="w-3.5 h-3.5 text-blue-600" />
@@ -365,10 +396,10 @@ export default function UploadDocumentModal({
                   onChange={(e) => {
                     const cat = e.target.value;
                     let defaultId = 'GEN-FLEET';
-                    if (cat === 'Vehicle') defaultId = vehicles?.[0]?.id || 'VEH-001';
-                    if (cat === 'Driver') defaultId = drivers?.[0]?.id || 'DRV-101';
-                    if (cat === 'Contract') defaultId = rentals?.[0]?.id || rentals?.[0]?.contractNumber || 'RNT-2025-001';
-                    if (cat === 'Claim') defaultId = accidents?.[0]?.claimNumber || accidents?.[0]?.id || 'CLM-001';
+                    if (cat === 'Vehicle') defaultId = vehicles?.[0]?.dbId || vehicles?.[0]?.id || '';
+                    if (cat === 'Driver') defaultId = drivers?.[0]?.rawId || drivers?.[0]?.id || '';
+                    if (cat === 'Contract') defaultId = rentals?.[0]?.rawId || rentals?.[0]?.id || '';
+                    if (cat === 'Claim') defaultId = accidents?.[0]?.claimNumber || accidents?.[0]?.id || '';
 
                     setFormData((p) => ({
                       ...p,
@@ -378,11 +409,11 @@ export default function UploadDocumentModal({
                   }}
                   className="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white"
                 >
-                  <option value="Vehicle">🚗 Vehicle</option>
-                  <option value="Driver">👤 Driver</option>
-                  <option value="Contract">🔑 Rental / Lease Contract</option>
-                  <option value="Claim">🛡️ Accident &amp; Insurance Claim</option>
-                  <option value="General">🏢 General Fleet / Facility</option>
+                  <option value="Vehicle">Vehicle</option>
+                  <option value="Driver">Driver</option>
+                  <option value="Contract">Rental / Lease Contract</option>
+                  <option value="Claim">Accident &amp; Insurance Claim</option>
+                  <option value="General">General Fleet / Facility</option>
                 </select>
               </div>
 
@@ -397,19 +428,19 @@ export default function UploadDocumentModal({
                 >
                   {formData.recordCategory === 'Vehicle' &&
                     (vehicles || []).map((v) => (
-                      <option key={v.id} value={v.id}>
+                      <option key={v.dbId || v.id} value={v.dbId || v.id}>
                         {v.name || `${v.make || ''} ${v.model || ''}`.trim()} ({v.plate})
                       </option>
                     ))}
                   {formData.recordCategory === 'Driver' &&
                     (drivers || []).map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name || `${d.first_name || ''} ${d.last_name || ''}`.trim()} ({d.id})
+                      <option key={d.rawId || d.id} value={d.rawId || d.id}>
+                        {d.name || `${d.first_name || ''} ${d.last_name || ''}`.trim()}
                       </option>
                     ))}
                   {formData.recordCategory === 'Contract' &&
                     (rentals || []).map((r) => (
-                      <option key={r.id} value={r.id}>
+                      <option key={r.rawId || r.id} value={r.rawId || r.id}>
                         {r.contractNumber || r.id} – {r.customer || r.driver}
                       </option>
                     ))}
@@ -421,7 +452,7 @@ export default function UploadDocumentModal({
                     ))}
                   {formData.recordCategory === 'General' && (
                     <>
-                      <option value="FAC-HUB-01">Fleet Operations Hub NYC</option>
+                      <option value="FAC-HUB-01">Fleet Operations Hub</option>
                       <option value="FAC-STAGING-02">Main Depot Staging Facility</option>
                       <option value="CORP-LEGAL-03">Corporate Holding &amp; Legal</option>
                     </>
@@ -431,7 +462,7 @@ export default function UploadDocumentModal({
             </div>
           </div>
 
-          {/* Expiration Date & Version (Requirement 1 & 2) */}
+          {/* Expiration Date & Version */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -474,14 +505,14 @@ export default function UploadDocumentModal({
               </label>
               <input
                 type="text"
-                value={activeRole?.name || 'Marcus Brody'}
+                value={activeRole?.name || 'Current Staff'}
                 readOnly
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-100 text-slate-600 font-semibold cursor-not-allowed"
               />
             </div>
           </div>
 
-          {/* Restricted Document Access Control (Requirement 3) */}
+          {/* Restricted Document Access Control */}
           <div className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-2xl flex items-start gap-3">
             <input
               type="checkbox"
@@ -496,7 +527,7 @@ export default function UploadDocumentModal({
                 Restricted / Confidential Document (Lock State)
               </label>
               <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
-                When enabled, this document will display a lock state. Only authorized Owner / Finance administrators will be permitted to open or download it.
+                When enabled, only authorized Owner / Secondary Admin / Finance roles can preview or download this file.
               </p>
             </div>
           </div>
@@ -510,7 +541,7 @@ export default function UploadDocumentModal({
               rows="2"
               value={formData.notes}
               onChange={(e) => setFormData((p) => ({ ...p, notes: e.target.value }))}
-              placeholder="e.g. Certified copy received from county clerk; verified against physical vehicle plate."
+              placeholder="e.g. Certified copy received from county clerk."
               className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -521,15 +552,18 @@ export default function UploadDocumentModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSubmitting}
             className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all cursor-pointer"
+            disabled={isSubmitting || !formData.file}
+            className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
           >
-            Upload Document
+            {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {isSubmitting ? 'Uploading...' : 'Upload Document'}
           </button>
         </div>
       </form>

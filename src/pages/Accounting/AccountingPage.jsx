@@ -280,8 +280,8 @@ export default function AccountingPage() {
 
       return {
         driver: name,
-        driverId: dObj?.id || 'DRV-101',
-        vehicle: activeRental ? activeRental.vehicle : (dObj?.vehicle || 'Toyota Camry SE'),
+        driverId: dObj?.id || 'Unassigned',
+        vehicle: activeRental ? activeRental.vehicle : (dObj?.vehicle || 'Unassigned'),
         charges: dCharges,
         payments: dPayments,
         credits: dCredits,
@@ -298,7 +298,7 @@ export default function AccountingPage() {
       setTraceData({
         title: 'Operating Rental Revenue',
         totalAmount: totalOperatingRevenue,
-        accountCode: '4100 • Operating Rental Revenue (QBO)',
+        accountCode: '4100 • Operating Rental Revenue',
         description: 'Underlying commercial vehicle lease charges, excess mileage, and toll administration line items.',
         sourceTransactions: charges.map((c) => ({
           id: c.id,
@@ -625,17 +625,6 @@ export default function AccountingPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          {/* Refresh Button */}
-          <button
-            onClick={() => loadData(false, true)}
-            disabled={isLoading || isSubmitting}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl shadow-2xs transition-all cursor-pointer"
-            title="Refresh Accounting Data"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-
           {/* Accounting Sync Toggle Button */}
           <button
             onClick={() => setIsSyncPanelOpen((prev) => !prev)}
@@ -678,10 +667,7 @@ export default function AccountingPage() {
       {isSyncPanelOpen && (
         <div className="animate-slide-up">
           <AccountingSyncPanel
-            charges={charges}
-            payments={payments}
-            deposits={deposits}
-            payables={payables}
+            onSyncCompleted={() => loadData(false, true)}
           />
         </div>
       )}
@@ -693,6 +679,8 @@ export default function AccountingPage() {
         netProfit={netProfit}
         totalPending={totalPendingAR}
         totalEscrowLiability={totalEscrowLiability}
+        stats={backendStats}
+        invoicesCount={invoices.filter((i) => i.status === 'Pending' || i.status === 'Overdue' || i.status === 'Partial').length}
         onTraceMetric={handleTraceMetric}
       />
 
@@ -869,9 +857,7 @@ export default function AccountingPage() {
               payables={payables}
               invoices={invoices}
               deposits={deposits}
-              operatingRevenue={totalOperatingRevenue}
-              totalExpenses={totalExpenses}
-              netProfit={netProfit}
+              balanceSheetStats={backendStats?.balanceSheet}
               pendingAR={totalPendingAR}
               escrowLiability={totalEscrowLiability}
             />

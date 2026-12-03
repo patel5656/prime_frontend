@@ -9,33 +9,13 @@ import {
   Tooltip,
 } from 'recharts';
 import { TrendingUp } from 'lucide-react';
-import { formatCurrency } from '../../utils/formatters';
-
-const defaultRevenueOverview = {
-  'This Month': [
-    { name: 'Week 1', revenue: 0, expenses: 0 },
-    { name: 'Week 2', revenue: 0, expenses: 0 },
-    { name: 'Week 3', revenue: 0, expenses: 0 },
-    { name: 'Week 4', revenue: 0, expenses: 0 },
-  ],
-  'Last Month': [
-    { name: 'Week 1', revenue: 0, expenses: 0 },
-    { name: 'Week 2', revenue: 0, expenses: 0 },
-    { name: 'Week 3', revenue: 0, expenses: 0 },
-    { name: 'Week 4', revenue: 0, expenses: 0 },
-  ],
-  'This Year': [
-    { name: 'Q1', revenue: 0, expenses: 0 },
-    { name: 'Q2', revenue: 0, expenses: 0 },
-    { name: 'Q3', revenue: 0, expenses: 0 },
-    { name: 'Q4', revenue: 0, expenses: 0 },
-  ],
-};
+import { formatCurrency, getCurrencySymbol } from '../../utils/formatters';
 
 export default function RevenueOverviewChart({ data: propData }) {
-  const [timeframe, setTimeframe] = useState('This Month');
-  const sourceData = propData || defaultRevenueOverview;
-  const data = sourceData[timeframe] || sourceData['This Month'] || [];
+  const [timeframe, setTimeframe] = useState('This Year');
+  const sourceData = propData || {};
+  const data = sourceData[timeframe] || sourceData['This Year'] || sourceData['This Month'] || [];
+  const currencySymbol = getCurrencySymbol();
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -115,9 +95,12 @@ export default function RevenueOverviewChart({ data: propData }) {
               axisLine={false}
               tickLine={false}
               tick={{ fill: '#64748B', fontSize: 11 }}
-              tickFormatter={(v) => (v === 0 ? '0k' : `${v / 1000}k`)}
-              domain={[0, 50000]}
-              ticks={[0, 10000, 20000, 30000, 40000, 50000]}
+              tickFormatter={(v) => {
+                if (v === 0) return `${currencySymbol}0`;
+                if (Math.abs(v) >= 1000) return `${currencySymbol}${Math.round(v / 100) / 10}k`;
+                return `${currencySymbol}${v}`;
+              }}
+              domain={[0, 'auto']}
             />
             <Tooltip content={<CustomTooltip />} />
             <Line
