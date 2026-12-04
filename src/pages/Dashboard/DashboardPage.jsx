@@ -62,6 +62,7 @@ export default function DashboardPage({ onNavigate, onViewVehicle }) {
       });
       if (liveData) {
         setDbDashboardData(liveData);
+        window.dispatchEvent(new Event('primeroute_alerts_updated'));
       }
     } catch (err) {
       console.error('Error fetching live database metrics:', err);

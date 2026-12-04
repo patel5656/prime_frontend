@@ -33,7 +33,7 @@ export default function Header({
   }, []);
 
   useEffect(() => {
-    loadLiveAlerts(true);
+    loadLiveAlerts(false);
     const onUpdated = () => loadLiveAlerts(false);
     window.addEventListener('primeroute_alerts_updated', onUpdated);
     return () => window.removeEventListener('primeroute_alerts_updated', onUpdated);
