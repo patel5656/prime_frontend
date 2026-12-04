@@ -84,17 +84,37 @@ export default function InspectionModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
 
+  const resolveCleanDriverName = (rawName, fallbackDrivers = drivers) => {
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed || trimmed.toLowerCase() === 'unassigned') return 'Unassigned';
+    const match = (fallbackDrivers || []).find(
+      (d) => String(d.name || '').trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    return match ? match.name : trimmed;
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     setSaveError('');
     if (inspection) {
+      const matchedVehicle = (vehicles || []).find(
+        (v) =>
+          (inspection.vehicleId && v.id === inspection.vehicleId) ||
+          (inspection.plate && v.plate && v.plate.toUpperCase() === String(inspection.plate).toUpperCase()) ||
+          v.name === inspection.vehicle
+      );
+      const cleanDriver = resolveCleanDriverName(inspection.driver);
       setFormData({
         ...inspection,
+        vehicle: matchedVehicle ? (matchedVehicle.name || `${matchedVehicle.make} ${matchedVehicle.model}`) : (inspection.vehicle || ''),
+        vehicleId: matchedVehicle?.id || inspection.vehicleId || '',
+        plate: matchedVehicle?.plate || inspection.plate || '',
+        driver: cleanDriver,
         existingDamage: inspection.existingDamage || 'None reported.',
         newDamage: inspection.newDamage || 'None detected.',
         damageClassification: inspection.damageClassification || (inspection.status === 'Damage Detected' ? 'New Damage Incurred' : 'Pre-existing Only'),
         driverAcknowledged: inspection.driverAcknowledged !== undefined ? inspection.driverAcknowledged : true,
-        driverSignature: inspection.driverSignature || (inspection.driver && inspection.driver !== 'Unassigned' ? inspection.driver : ''),
+        driverSignature: (inspection.driverSignature || '').trim() || (cleanDriver !== 'Unassigned' ? cleanDriver : ''),
         inspector: inspection.inspector || defaultInspector,
         time: inspection.time || '10:00 AM',
         photos: Array.isArray(inspection.photos) ? inspection.photos : []
@@ -108,9 +128,10 @@ export default function InspectionModal({
         ? openRentals.find((r) => r.vehicleId === defaultVehicle.id || (r.vehicle && defaultPlate && r.vehicle.includes(defaultPlate)))
         : null;
 
-      const resolvedDriver = defaultVehicle?.driver && defaultVehicle.driver !== 'Unassigned'
+      const rawDriver = defaultVehicle?.driver && String(defaultVehicle.driver).trim() !== 'Unassigned'
         ? defaultVehicle.driver
         : (matchingRental?.driver || 'Unassigned');
+      const resolvedDriver = resolveCleanDriverName(rawDriver);
       const resolvedMileage = defaultVehicle?.rawMileage !== undefined
         ? defaultVehicle.rawMileage
         : (defaultVehicle?.mileage ? parseInt(String(defaultVehicle.mileage).replace(/[^0-9]/g, ''), 10) || 0 : 0);
@@ -144,18 +165,25 @@ export default function InspectionModal({
         photos: []
       });
     }
-  }, [inspection, isOpen, vehicles, rentals, defaultInspector]);
+  }, [inspection, isOpen, vehicles, drivers, rentals, defaultInspector]);
 
-  const handleVehicleChange = (vehicleName) => {
-    const selected = (vehicles || []).find((v) => (v.name === vehicleName || `${v.make} ${v.model}` === vehicleName));
+  const handleVehicleChange = (selectedVehicleIdOrName) => {
+    const selected = (vehicles || []).find(
+      (v) =>
+        v.id === selectedVehicleIdOrName ||
+        v.name === selectedVehicleIdOrName ||
+        `${v.make} ${v.model}` === selectedVehicleIdOrName
+    );
+    const vehicleName = selected ? (selected.name || `${selected.make} ${selected.model}`) : selectedVehicleIdOrName;
     const openRentals = (rentals || []).filter((r) => !['Completed', 'Terminated'].includes(r.status));
     const matchingRental = selected
       ? openRentals.find((r) => r.vehicleId === selected.id || (r.vehicle && selected.plate && r.vehicle.includes(selected.plate)))
       : null;
 
-    const nextDriver = selected?.driver && selected.driver !== 'Unassigned'
+    const rawNextDriver = selected?.driver && String(selected.driver).trim() !== 'Unassigned'
       ? selected.driver
       : (matchingRental?.driver || 'Unassigned');
+    const nextDriver = resolveCleanDriverName(rawNextDriver);
 
     setFormData((prev) => ({
       ...prev,
@@ -168,6 +196,20 @@ export default function InspectionModal({
       driver: nextDriver,
       driverSignature: nextDriver !== 'Unassigned' ? nextDriver : '',
       contractId: matchingRental?.id || 'N/A'
+    }));
+  };
+
+  const handleContractChange = (contractId) => {
+    const matchedRental = (rentals || []).find((r) => r.id === contractId);
+    if (!matchedRental) {
+      setFormData((prev) => ({ ...prev, contractId }));
+      return;
+    }
+    const cleanDriver = resolveCleanDriverName(matchedRental.driver || matchedRental.customer);
+    setFormData((prev) => ({
+      ...prev,
+      contractId,
+      ...(cleanDriver !== 'Unassigned' ? { driver: cleanDriver, driverSignature: cleanDriver } : {})
     }));
   };
 
@@ -283,7 +325,7 @@ export default function InspectionModal({
                 Vehicle *
               </label>
               <select
-                value={formData.vehicle}
+                value={formData.vehicleId || formData.vehicle}
                 onChange={(e) => handleVehicleChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 bg-white"
                 required
@@ -291,7 +333,7 @@ export default function InspectionModal({
                 {(vehicles || []).map((v) => {
                   const label = v.name || `${v.make} ${v.model}`;
                   return (
-                    <option key={v.id} value={label}>
+                    <option key={v.id} value={v.id}>
                       {label} ({v.plate})
                     </option>
                   );
@@ -330,13 +372,13 @@ export default function InspectionModal({
               </label>
               <select
                 value={formData.contractId}
-                onChange={(e) => setFormData((prev) => ({ ...prev, contractId: e.target.value }))}
+                onChange={(e) => handleContractChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 bg-white"
               >
                 <option value="N/A">N/A (Routine Inspection)</option>
                 {(rentals || []).map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.id} ({r.customer || r.driver})
+                    {r.id} ({String(r.customer || r.driver || '').trim()})
                   </option>
                 ))}
               </select>
