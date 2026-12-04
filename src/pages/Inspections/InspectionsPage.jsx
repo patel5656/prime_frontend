@@ -27,7 +27,7 @@ import { inspectionsApi } from '../../api/inspectionsApi';
 import Can from '../../auth/Can';
 
 export default function InspectionsPage() {
-  const { inspections, setInspections, accidents, setAccidents, vehicles, rentals, drivers, refreshVehicles } = useFleet();
+  const { inspections, setInspections, accidents, setAccidents, vehicles, rentals, drivers, refreshVehicles, refreshDrivers } = useFleet();
   const { activeRole } = useRole();
   const defaultInspectorName = activeRole?.fullName
     ? `${activeRole.fullName} (${activeRole.title || activeRole.name})`
@@ -362,6 +362,7 @@ export default function InspectionsPage() {
         const created = await inspectionsApi.createAccident(accidentData);
         setAccidents((prev) => [created, ...prev]);
       }
+      await Promise.all([refreshDrivers?.(), refreshVehicles?.()]);
     } catch (err) {
       console.error('Failed to save accident to MySQL:', err);
       if (editingAccident && !editingAccident.isNew) {

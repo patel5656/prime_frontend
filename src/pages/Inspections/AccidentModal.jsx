@@ -29,7 +29,7 @@ export default function AccidentModal({
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           const mapped = data.map((p) => ({
-            id: p.id || p.policyNumber,
+            id: String(p.id || p.policyNumber),
             insurer: p.insurer || p.insurerName || p.provider || '',
             policyNumber: p.policyNumber || p.policy_no || p.id,
             deductibleTerms: p.deductibleTerms || p.deductible || ''
@@ -64,26 +64,47 @@ export default function AccidentModal({
     driverRecovered: 0,
     amountRecovered: 0,
     assignedShop: '',
-    status: 'Under Review',
-    resolutionStatus: 'Under Review',
+    status: 'Open',
+    resolutionStatus: 'Open',
     notes: ''
   });
 
   useEffect(() => {
     if (accident) {
+      const rawResStatus = accident.resolutionStatus || accident.status || 'Open';
+      const normalizedStatus =
+        rawResStatus === 'Reported'
+          ? 'Open'
+          : rawResStatus === 'Resolved'
+            ? 'Settled'
+            : rawResStatus === 'Under Investigation'
+              ? 'Under Review'
+              : rawResStatus === 'Repair Pending'
+                ? 'Repairs In Progress'
+                : rawResStatus;
+
       setFormData({
         ...accident,
+        policeReportNumber: accident.policeReportNumber === 'N/A' ? '' : (accident.policeReportNumber || ''),
+        thirdPartyInfo: accident.thirdPartyInfo === 'None reported' ? '' : (accident.thirdPartyInfo || ''),
         damage: accident.damage || accident.damageDescription || '',
         damageDescription: accident.damageDescription || accident.damage || '',
-        repairInvoiceNumber: accident.repairInvoiceNumber || '',
-        repairInvoiceAmount: accident.repairInvoiceAmount || accident.repairEstimate || 0,
+        repairInvoiceNumber: accident.repairInvoiceNumber === 'N/A' ? '' : (accident.repairInvoiceNumber || ''),
+        repairInvoiceAmount: accident.repairInvoiceAmount !== undefined ? Number(accident.repairInvoiceAmount) : Number(accident.repairEstimate || 0),
         repairInvoiceFile: accident.repairInvoiceFile || '',
-        linkedPolicyId: accident.linkedPolicyId || '',
+        assignedShop: accident.assignedShop || '',
+        claimNumber: accident.claimNumber === 'N/A' ? '' : (accident.claimNumber || ''),
+        linkedPolicyId: accident.linkedPolicyId ? String(accident.linkedPolicyId) : '',
         deductibleTerms: accident.deductibleTerms || '',
-        driverCharge: accident.driverCharge !== undefined ? accident.driverCharge : (accident.deductibleAmount || 0),
-        amountRecovered: accident.amountRecovered !== undefined ? accident.amountRecovered : ((accident.insurancePaid || 0) + (accident.driverRecovered || 0)),
-        resolutionStatus: accident.resolutionStatus || accident.status || 'Under Review',
-        status: accident.status || accident.resolutionStatus || 'Under Review'
+        driverCharge: accident.driverCharge !== undefined ? Number(accident.driverCharge) : 0,
+        insurancePaid: Number(accident.insurancePaid || 0),
+        driverRecovered: Number(accident.driverRecovered || 0),
+        amountRecovered: accident.amountRecovered !== undefined
+          ? Number(accident.amountRecovered)
+          : (Number(accident.insurancePaid || 0) + Number(accident.driverRecovered || 0)),
+        resolutionStatus: normalizedStatus,
+        status: normalizedStatus,
+        notes: accident.notes || ''
       });
     } else {
       const defaultVehicle = (vehicles && vehicles[0]) || null;
@@ -115,8 +136,8 @@ export default function AccidentModal({
         driverRecovered: 0,
         amountRecovered: 0,
         assignedShop: '',
-        status: 'Under Review',
-        resolutionStatus: 'Under Review',
+        status: 'Open',
+        resolutionStatus: 'Open',
         notes: ''
       });
     }
@@ -316,7 +337,7 @@ export default function AccidentModal({
                 <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <div>
                   <span className="font-bold text-slate-800">Shop Repair Invoice / Estimate File: </span>
-                  <span className="font-mono text-slate-600">{formData.repairInvoiceFile || 'speedy_pro_invoice_1450.pdf'}</span>
+                  <span className="font-mono text-slate-600">{formData.repairInvoiceFile || 'No invoice file attached'}</span>
                 </div>
               </div>
               <input

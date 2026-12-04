@@ -63,7 +63,7 @@ export default function AccidentsTable({
                     </p>
                     <p className="text-[10px] text-slate-400 truncate flex items-center gap-1 mt-0.5">
                       <Wrench className="w-3 h-3 text-slate-400 shrink-0" />
-                      {a.assignedShop || 'Speedy Pro Auto Clinic'}
+                      {a.assignedShop || '—'}
                     </p>
                   </td>
 
@@ -71,7 +71,7 @@ export default function AccidentsTable({
                     <p className="font-mono font-extrabold text-[#0A1E42]">
                       {formatCurrency(a.repairEstimate)}
                     </p>
-                    {a.repairInvoiceNumber && (
+                    {a.repairInvoiceNumber && a.repairInvoiceNumber !== 'N/A' && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 mt-0.5">
                         <FileCheck className="w-2.5 h-2.5" />
                         {a.repairInvoiceNumber}
@@ -81,10 +81,10 @@ export default function AccidentsTable({
 
                   <td className="py-3.5 px-4">
                     <p className="font-semibold text-slate-800 text-[11px] truncate max-w-[150px]">
-                      {a.insuranceCarrier}
+                      {a.insuranceCarrier || '—'}
                     </p>
                     <p className="text-[10px] font-mono text-blue-600 mt-0.5">
-                      {a.claimNumber || 'Claim In Review'}
+                      {a.claimNumber && a.claimNumber !== 'N/A' ? a.claimNumber : '—'}
                     </p>
                   </td>
 
@@ -93,7 +93,7 @@ export default function AccidentsTable({
                       {a.deductibleTerms || formatCurrency(a.deductibleAmount)}
                     </p>
                     <p className="text-[10px] text-rose-600 font-bold mt-0.5">
-                      Billed to Driver: {formatCurrency(a.driverCharge !== undefined ? a.driverCharge : a.deductibleAmount)}
+                      Billed to Driver: {formatCurrency(a.driverCharge ?? 0)}
                     </p>
                   </td>
 
