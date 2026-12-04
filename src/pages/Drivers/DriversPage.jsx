@@ -58,9 +58,9 @@ export default function DriversPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
-  // Sorting State
-  const [sortField, setSortField] = useState('name');
-  const [sortDirection, setSortDirection] = useState('asc');
+  // Sorting State (default newest driver first)
+  const [sortField, setSortField] = useState('id');
+  const [sortDirection, setSortDirection] = useState('desc');
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -131,8 +131,8 @@ export default function DriversPage() {
           valB = b.name || '';
           break;
         case 'id':
-          valA = a.id || '';
-          valB = b.id || '';
+          valA = Number(a.dbId) || parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0;
+          valB = Number(b.dbId) || parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0;
           break;
         case 'licenseExpiry':
           valA = a.licenseExpiry || '';
@@ -216,6 +216,8 @@ export default function DriversPage() {
         setToastMessage(`✓ New driver ${driverToAdd.name} (${driverToAdd.id}) registered successfully!`);
         setSearchQuery('');
         setStatusFilter('All');
+        setSortField('id');
+        setSortDirection('desc');
         setCurrentPage(1);
       } catch (err) {
         console.error('Failed to save driver to database:', err);

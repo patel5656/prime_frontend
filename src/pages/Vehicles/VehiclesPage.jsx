@@ -103,9 +103,9 @@ export default function VehiclesPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
 
-  // Sorting State
+  // Sorting State (default newest vehicle first)
   const [sortField, setSortField] = useState('id');
-  const [sortDirection, setSortDirection] = useState('asc');
+  const [sortDirection, setSortDirection] = useState('desc');
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -182,8 +182,8 @@ export default function VehiclesPage() {
 
       switch (sortField) {
         case 'id':
-          valA = a.id || '';
-          valB = b.id || '';
+          valA = Number(a.dbId) || parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0;
+          valB = Number(b.dbId) || parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0;
           break;
         case 'make':
           valA = `${a.make || ''} ${a.model || ''}`.trim();
@@ -291,10 +291,12 @@ export default function VehiclesPage() {
           details: `New vehicle ${vehicleToAdd.id} (${vehicleToAdd.name}) added to fleet.`
         });
         setToastMessage(`✓ New vehicle ${vehicleToAdd.id} (${vehicleToAdd.name}) successfully added to fleet!`);
-        // Reset filters and navigate to page 1 so user immediately sees newly added vehicle
+        // Reset filters, sort newest-first, and navigate to page 1 so user immediately sees newly added vehicle at top
         setSearchQuery('');
         setStatusFilter('All');
         setTypeFilter('All');
+        setSortField('id');
+        setSortDirection('desc');
         setCurrentPage(1);
       } catch (err) {
         console.error('Failed to save vehicle to database:', err);
