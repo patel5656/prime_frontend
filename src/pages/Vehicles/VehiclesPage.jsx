@@ -144,15 +144,9 @@ export default function VehiclesPage() {
     }
   };
 
-  // Helper to resolve vehicle Revenue (MTD)
+  // Helper to resolve live DB vehicle Revenue (MTD)
   const getRevenueMtd = (vehicle) => {
-    if (vehicle.revenueMtd !== undefined) return Number(vehicle.revenueMtd);
-    if (vehicle.revenue !== undefined) return Number(vehicle.revenue);
-    const rate = Number(vehicle.dailyRate) || 65;
-    if (vehicle.status === 'Rented') return rate * 26;
-    if (vehicle.status === 'Available') return rate * 12;
-    if (vehicle.status === 'Maintenance') return rate * 8;
-    return 0;
+    return Number(vehicle.revenueMtd ?? vehicle.revenue ?? 0);
   };
 
   // Filtering & Sorting Pipeline
@@ -748,7 +742,7 @@ export default function VehiclesPage() {
 
                       {/* 4. VIN */}
                       <td className="py-3.5 px-4 font-mono text-[11px] text-slate-600 select-all">
-                        {car.vin || '4T1B11HK5JU192831'}
+                        {car.vin || '—'}
                       </td>
 
                       {/* 5. Status (Controlled List) */}
@@ -773,7 +767,7 @@ export default function VehiclesPage() {
 
                       {/* 7. Rate */}
                       <td className="py-3.5 px-4 text-right font-bold text-slate-800">
-                        {formatCurrency(car.dailyRate || 65)}/d
+                        {car.dailyRate ? `${formatCurrency(car.dailyRate)}/d` : '—'}
                       </td>
 
                       {/* 8. Revenue (MTD) */}
