@@ -7,7 +7,7 @@ export default function FleetUtilizationGauge({
   isPositive = true,
   activeCount = 0,
   totalCount = 0,
-  targetRate = 85,
+  targetRate = null,
 }) {
   // Clamp rate between 0 and 100
   const rate = Math.min(100, Math.max(0, Math.round(utilizationRate)));
@@ -102,7 +102,7 @@ export default function FleetUtilizationGauge({
         <div className="bg-slate-50/80 rounded-xl p-2 text-center">
           <span className="text-[10px] text-slate-400 font-medium block">Benchmark</span>
           <span className="font-extrabold text-blue-700 text-xs">
-            Target {targetRate}%
+            {targetRate !== null && targetRate !== undefined && targetRate !== '' ? `Target ${targetRate}%` : '—'}
           </span>
         </div>
       </div>

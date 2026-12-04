@@ -231,7 +231,7 @@ export default function DashboardPage({ onNavigate, onViewVehicle }) {
     utilizationChange: '0% MoM',
     isUtilizationPositive: true,
     inServiceCount: 0,
-    benchmarkTarget: 85
+    benchmarkTarget: null
   }), [isDbLoading]);
 
   const liveStats = dbDashboardData?.kpis || emptyStats;
@@ -345,7 +345,7 @@ export default function DashboardPage({ onNavigate, onViewVehicle }) {
               isPositive={liveStats.isUtilizationPositive !== false}
               activeCount={liveStats.activeRentals ?? 0}
               totalCount={liveStats.totalVehicles ?? 0}
-              targetRate={liveStats.benchmarkTarget ?? 85}
+              targetRate={liveStats.benchmarkTarget ?? null}
             />
           </div>
         )}

@@ -21,6 +21,7 @@ const DEFAULT_EMPTY_SETTINGS = {
     currency: 'USD',
     timezone: 'America/New_York',
     oilChangeIntervalMiles: 5000,
+    fleetUtilizationTarget: 85,
   },
   notifications: {},
   categories: {},
