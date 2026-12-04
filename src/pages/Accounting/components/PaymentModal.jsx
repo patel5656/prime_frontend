@@ -28,13 +28,26 @@ export default function PaymentModal({
 
   const [errors, setErrors] = useState({});
 
+  const getDriverRentals = (driverName) => {
+    const target = (driverName || '').trim().toLowerCase();
+    if (!target) return [];
+    const matchedDriver = drivers.find((d) => (d.name || '').trim().toLowerCase() === target);
+    const matches = rentals.filter((r) => {
+      const rDriver = (r.driver || r.customer || r.driverName || '').trim().toLowerCase();
+      return rDriver === target || (matchedDriver && r.driverId && String(r.driverId) === String(matchedDriver.id));
+    });
+    return [...matches].sort((a, b) => {
+      const aActive = a.status === 'Active' || a.status === 'Renewed' ? 0 : 1;
+      const bActive = b.status === 'Active' || b.status === 'Renewed' ? 0 : 1;
+      return aActive - bActive;
+    });
+  };
+
   useEffect(() => {
     if (isOpen) {
       const selectedDriver = initialDriver || '';
-      // Find active rental for driver if any
-      const matchingRental = selectedDriver
-        ? rentals.find((r) => r.driver === selectedDriver || r.customer === selectedDriver || r.driverName === selectedDriver)
-        : null;
+      const driverMatches = getDriverRentals(selectedDriver);
+      const matchingRental = driverMatches[0] || null;
 
       setFormData({
         driver: selectedDriver,
@@ -53,6 +66,9 @@ export default function PaymentModal({
 
   if (!isOpen) return null;
 
+  const selectedDriverRentals = getDriverRentals(formData.driver);
+  const availableRentals = selectedDriverRentals.length > 0 ? selectedDriverRentals : rentals;
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -63,11 +79,12 @@ export default function PaymentModal({
 
   const handleDriverSelect = (e) => {
     const dName = e.target.value;
-    const matchingRental = rentals.find((r) => r.driver === dName || r.customer === dName || r.driverName === dName);
+    const driverMatches = getDriverRentals(dName);
+    const matchingRental = driverMatches[0] || null;
     setFormData((prev) => ({
       ...prev,
       driver: dName,
-      rental: matchingRental ? (matchingRental.contract_no || matchingRental.id) : prev.rental
+      rental: matchingRental ? (matchingRental.contract_no || matchingRental.id) : ''
     }));
   };
 
@@ -150,9 +167,9 @@ export default function PaymentModal({
               required
             >
               <option value="">-- Select contract reference --</option>
-              {rentals.map((r) => (
+              {availableRentals.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.id} — {r.vehicle} ({r.driver || r.customer})
+                  {r.id} — {r.vehicle} ({(r.driver || r.customer || '').trim()})
                 </option>
               ))}
             </select>
