@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
   UserCheck,
@@ -24,7 +24,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import ConfirmationModal from '../../components/common/ConfirmationModal';
-import { driversApi, vehiclesApi, auditApi } from '../../api';
+import { driversApi, vehiclesApi, accountingApi, auditApi } from '../../api';
 import StatCard from '../../components/common/StatCard';
 import SearchBar from '../../components/common/SearchBar';
 import FilterDropdown from '../../components/common/FilterDropdown';
@@ -47,9 +47,13 @@ import { exportToCsv } from '../../utils/exportCsv';
 import { formatCurrency } from '../../utils/formatters';
 
 export default function DriversPage() {
-  const { drivers, setDrivers, setVehicles, updateVehicleStatus } = useFleet();
+  const { drivers, setDrivers, setVehicles, refreshDrivers, refreshVehicles, updateVehicleStatus } = useFleet();
   const { currentRoleId } = useRole();
   const shouldMask = shouldMaskDriverData(currentRoleId);
+
+  useEffect(() => {
+    refreshDrivers();
+  }, [refreshDrivers]);
 
   // View state: 'all' (Driver Roster) or 'overdue' (Overdue & Collections)
   const [activeView, setActiveView] = useState('all');
@@ -290,30 +294,40 @@ export default function DriversPage() {
     setArchivingDriver(null);
   };
 
-  // Record Payment
-  const handleSavePayment = async ({ driverId, amount, paymentMethod, reference, notes }) => {
-    let targetDriver = null;
-    setDrivers((prev) =>
-      prev.map((d) => {
-        if (d.id === driverId) {
-          const currentBal = Number(d.balance) || 0;
-          const newBal = Math.max(0, currentBal - amount);
-          targetDriver = {
-            ...d,
-            balance: newBal,
-            lastPaymentDate: new Date().toISOString().split('T')[0],
-          };
-          return targetDriver;
-        }
-        return d;
-      })
-    );
-    if (targetDriver) {
-      try {
-        await driversApi.updateDriver(driverId, { balance: targetDriver.balance });
-      } catch (err) {
-        console.error('Failed to sync payment balance to database:', err);
-      }
+  // Record Payment directly in Accounting ledger_entries so Drivers, Accounting, Statement & Dashboard stay synced
+  const handleSavePayment = async ({ driverId, amount, paymentMethod, reference, notes, date }) => {
+    const targetDriver = drivers.find((d) => d.id === driverId);
+    if (!targetDriver) {
+      setPaymentDriver(null);
+      return;
+    }
+
+    try {
+      await accountingApi.createPayment({
+        driverId: targetDriver.dbId || targetDriver.id,
+        driver: targetDriver.name,
+        amount: Number(amount),
+        method: paymentMethod,
+        referenceNumber: reference,
+        notes,
+        date: date || new Date().toISOString().split('T')[0],
+        status: 'Paid',
+      });
+
+      await Promise.all([refreshDrivers(), refreshVehicles()]);
+
+      auditApi.appendAuditLog({
+        action: 'Driver Payment Recorded',
+        module: 'Accounting',
+        record: `${targetDriver.name} (${targetDriver.id})`,
+        details: `Payment of ${formatCurrency(amount)} recorded via ${paymentMethod} (Ref: ${reference || 'N/A'}).`,
+      });
+      setToastMessage(`✓ Payment of ${formatCurrency(amount)} recorded in Accounting ledger for ${targetDriver.name}!`);
+      setTimeout(() => setToastMessage(null), 4500);
+    } catch (err) {
+      console.error('Failed to record payment in accounting ledger:', err);
+      setToastMessage({ type: 'error', text: err.message || 'Failed to record payment in accounting ledger.' });
+      setTimeout(() => setToastMessage(null), 5000);
     }
     setPaymentDriver(null);
   };

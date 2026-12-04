@@ -525,13 +525,21 @@ export default function DriverModal({
 
             <div>
               <FormInput
-                label="Account Outstanding Balance ($)"
+                label={isEditing ? 'Current Ledger Balance ($)' : 'Opening Balance ($ — Optional)'}
                 name="balance"
                 type="number"
+                step="0.01"
                 value={formData.balance}
                 onChange={handleChange}
                 placeholder="0.00"
+                disabled={isEditing}
+                className={isEditing ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}
               />
+              <p className="text-[10px] text-slate-400 mt-1">
+                {isEditing
+                  ? 'Managed automatically via Accounting charges, credits & payments.'
+                  : 'Optional: amounts > 0 create an Opening Balance charge in Accounting.'}
+              </p>
             </div>
           </div>
 

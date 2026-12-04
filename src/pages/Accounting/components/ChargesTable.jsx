@@ -38,6 +38,32 @@ export default function ChargesTable({
 
   const categories = ['All', 'Weekly Lease', 'Toll Charges', 'Toll & Fine Re-charge', 'Excess Mileage Fee', 'Cleaning Fee'];
 
+  const getDriverRentals = (driverName) => {
+    const target = (driverName || '').trim().toLowerCase();
+    if (!target) return [];
+    const matchedDriver = drivers.find((d) => (d.name || '').trim().toLowerCase() === target);
+    const matched = rentals.filter((r) => {
+      const rDriver = (r.driver || r.customer || '').trim().toLowerCase();
+      return rDriver === target || (matchedDriver && r.driverId && String(r.driverId) === String(matchedDriver.id));
+    });
+    return [...matched].sort((a, b) => {
+      const aActive = a.status === 'Active' || a.status === 'Renewed' ? 0 : 1;
+      const bActive = b.status === 'Active' || b.status === 'Renewed' ? 0 : 1;
+      return aActive - bActive;
+    });
+  };
+
+  const selectedDriverRentals = getDriverRentals(newCharge.driver);
+
+  const handleDriverSelect = (driverName) => {
+    const matches = getDriverRentals(driverName);
+    setNewCharge((prev) => ({
+      ...prev,
+      driver: driverName,
+      rental: matches[0]?.id || ''
+    }));
+  };
+
   const filteredCharges = charges.filter((c) => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
@@ -221,7 +247,7 @@ export default function ChargesTable({
               <label className="text-xs font-semibold text-slate-700 block mb-1">Driver</label>
               <select
                 value={newCharge.driver}
-                onChange={(e) => setNewCharge({ ...newCharge, driver: e.target.value })}
+                onChange={(e) => handleDriverSelect(e.target.value)}
                 required
                 className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
               >
@@ -238,6 +264,28 @@ export default function ChargesTable({
               onChange={(e) => setNewCharge({ ...newCharge, category: e.target.value })}
               options={['Weekly Lease', 'Toll Charges', 'Toll & Fine Re-charge', 'Excess Mileage Fee', 'Cleaning Fee']}
             />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Rental Contract / Vehicle
+            </label>
+            <select
+              value={newCharge.rental}
+              onChange={(e) => setNewCharge({ ...newCharge, rental: e.target.value })}
+              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+            >
+              <option value="">
+                {newCharge.driver
+                  ? (selectedDriverRentals.length > 0 ? '-- Choose rental / vehicle --' : '-- No rental contract found for driver --')
+                  : '-- Select a driver first --'}
+              </option>
+              {(selectedDriverRentals.length > 0 ? selectedDriverRentals : rentals).map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.id} — {r.vehicle || 'Unassigned Vehicle'} ({r.status})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

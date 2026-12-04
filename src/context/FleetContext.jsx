@@ -130,6 +130,15 @@ export function FleetProvider({ children }) {
     }
   }, []);
 
+  const refreshDrivers = useCallback(async () => {
+    try {
+      const dList = await driversApi.getDrivers();
+      if (Array.isArray(dList)) setDrivers(dList);
+    } catch (err) {
+      console.error('Failed to refresh drivers:', err);
+    }
+  }, []);
+
   // Helper: Add or update rental
   const saveRental = useCallback(async (rentalData) => {
     const exists = rentals.some((r) => r.id === rentalData.id);
@@ -267,6 +276,7 @@ export function FleetProvider({ children }) {
       updateVehicleStatus,
       drivers,
       setDrivers,
+      refreshDrivers,
       updateDriverVehicle,
       inspections,
       setInspections,
@@ -290,6 +300,7 @@ export function FleetProvider({ children }) {
       deleteRental,
       refreshVehicles,
       updateVehicleStatus,
+      refreshDrivers,
       updateDriverVehicle,
       addInspection,
       resolveVehicle,
@@ -319,6 +330,7 @@ export function useFleet() {
       updateVehicleStatus: () => {},
       drivers: initialDrivers,
       setDrivers: () => {},
+      refreshDrivers: async () => {},
       updateDriverVehicle: () => {},
       inspections: initialInspections,
       setInspections: () => {},

@@ -52,8 +52,13 @@ const VEHICLE_TYPES = [
 ];
 
 export default function VehiclesPage() {
-  const { vehicles, setVehicles, setDrivers } = useFleet();
+  const { vehicles, setVehicles, setDrivers, refreshVehicles } = useFleet();
   const [dbVehicleStatuses, setDbVehicleStatuses] = useState([]);
+
+  // Always refresh live vehicle revenue (MTD) and statuses when opening Vehicles page
+  useEffect(() => {
+    refreshVehicles();
+  }, [refreshVehicles]);
 
   // Load controlled vehicle statuses live from MySQL settings
   useEffect(() => {

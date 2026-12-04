@@ -57,7 +57,11 @@ let _accountingCache = null;
 let _accountingInFlight = null;
 
 export default function AccountingPage() {
-  const { drivers = [], rentals = [], vehicles = [] } = useFleet();
+  const { drivers = [], rentals = [], vehicles = [], refreshVehicles, refreshDrivers } = useFleet();
+
+  const syncFleetAfterLedgerChange = useCallback(() => {
+    Promise.all([refreshVehicles(), refreshDrivers()]).catch(() => {});
+  }, [refreshVehicles, refreshDrivers]);
 
   // Tab State: Default is 'charges'
   const [activeTab, setActiveTab] = useState('charges');
@@ -400,6 +404,7 @@ export default function AccountingPage() {
       await accountingApi.createCharge(chargeData);
       setNotification(`Charge "${chargeData.category}" (${formatCurrency(chargeData.amount)}) posted to database!`);
       await loadData(false, true);
+      syncFleetAfterLedgerChange();
     } catch (err) {
       console.error('Failed to post charge:', err);
       setNotification(`Error: ${err.message || 'Failed to post charge'}`);
@@ -417,6 +422,7 @@ export default function AccountingPage() {
       setNotification(`Payment of ${formatCurrency(newPayment.amount)} recorded in database!`);
       setIsPaymentModalOpen(false);
       await loadData(false, true);
+      syncFleetAfterLedgerChange();
     } catch (err) {
       console.error('Failed to record payment:', err);
       setNotification(`Error: ${err.message || 'Failed to record payment'}`);
@@ -464,6 +470,7 @@ export default function AccountingPage() {
       await accountingApi.createRefund(newRef);
       setNotification(`Refund of ${formatCurrency(newRef.amount)} recorded in database.`);
       await loadData(false, true);
+      syncFleetAfterLedgerChange();
     } catch (err) {
       console.error('Failed to record refund:', err);
       setNotification(`Error: ${err.message || 'Failed to record refund'}`);
@@ -479,6 +486,7 @@ export default function AccountingPage() {
       await accountingApi.createCredit(newCr);
       setNotification(`Credit adjustment of ${formatCurrency(newCr.amount)} applied in database.`);
       await loadData(false, true);
+      syncFleetAfterLedgerChange();
     } catch (err) {
       console.error('Failed to add credit:', err);
       setNotification(`Error: ${err.message || 'Failed to add credit'}`);
@@ -605,6 +613,7 @@ export default function AccountingPage() {
       setNotification(`Transaction ${originalTx.id} reversed. Linked correction entry created in database.`);
       setReversingTx(null);
       await loadData(false, true);
+      syncFleetAfterLedgerChange();
     } catch (err) {
       console.error('Failed to reverse transaction:', err);
       setNotification(`Error: ${err.message || 'Failed to reverse transaction'}`);
